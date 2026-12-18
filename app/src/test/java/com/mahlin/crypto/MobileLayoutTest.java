@@ -91,4 +91,14 @@ public class MobileLayoutTest {
             assertEquals(1,PaperStore.load(a).history.size());
         }
     }
+    @Test public void robotStopActionDisablesNewEntries() {
+        android.content.Context context=org.robolectric.RuntimeEnvironment.getApplication();
+        PaperStore.transact(context,a->{a.auto=true;a.autoUntil=Long.MAX_VALUE;return null;});
+        org.robolectric.android.controller.ServiceController<PaperRunner> controller=Robolectric.buildService(PaperRunner.class).create();
+        try{
+            PaperRunner service=controller.get();
+            service.onStartCommand(new android.content.Intent(context,PaperRunner.class).setAction("com.mahlin.crypto.STOP_PAPER"),0,1);
+            assertFalse(PaperStore.load(context).auto);
+        }finally{controller.destroy();}
+    }
 }
