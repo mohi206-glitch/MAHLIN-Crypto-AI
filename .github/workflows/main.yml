@@ -33,15 +33,15 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1 | xargs dirname)"
           mkdir -p signing-input dist
-          "$BUILD_TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk signing-input/MAHLIN-v2.3-aligned-unsigned.apk
+          "$BUILD_TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk signing-input/MAHLIN-v2.4-aligned-unsigned.apk
           cp "$BUILD_TOOLS/lib/apksigner.jar" signing-input/
           if [[ -n "$STORED_KEY" && -n "$STORED_PASSWORD" ]]; then
             printf '%s' "$STORED_KEY" | base64 --decode > "$KEY"
             export APK_PASS="$STORED_PASSWORD"
             keytool -exportcert -keystore "$KEY" -storepass:env APK_PASS -alias mahlin > "$RUNNER_TEMP/release-cert.der"
             test "$(sha256sum "$RUNNER_TEMP/release-cert.der" | cut -d' ' -f1)" = "$(cat release-cert.sha256)"
-            "$BUILD_TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias mahlin --ks-pass env:APK_PASS --key-pass env:APK_PASS --out dist/MAHLIN-Crypto-AI-v2.3.apk signing-input/MAHLIN-v2.3-aligned-unsigned.apk
-            CHECK=dist/MAHLIN-Crypto-AI-v2.3.apk
+            "$BUILD_TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias mahlin --ks-pass env:APK_PASS --key-pass env:APK_PASS --out dist/MAHLIN-Crypto-AI-v2.4.apk signing-input/MAHLIN-v2.4-aligned-unsigned.apk
+            CHECK=dist/MAHLIN-Crypto-AI-v2.4.apk
           elif [[ -n "$STORED_KEY" || -n "$STORED_PASSWORD" ]]; then
             echo "Both signing secrets must be set" >&2; exit 1
           else
@@ -49,7 +49,7 @@ jobs:
             echo "::add-mask::$APK_PASS"
             keytool -genkeypair -keystore "$KEY" -storepass:env APK_PASS -keypass:env APK_PASS -alias mahlin -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=MAHLIN QA"
             CHECK="$RUNNER_TEMP/qa-only.apk"
-            "$BUILD_TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias mahlin --ks-pass env:APK_PASS --key-pass env:APK_PASS --out "$CHECK" signing-input/MAHLIN-v2.3-aligned-unsigned.apk
+            "$BUILD_TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias mahlin --ks-pass env:APK_PASS --key-pass env:APK_PASS --out "$CHECK" signing-input/MAHLIN-v2.4-aligned-unsigned.apk
             echo "QA certificate only; private stable signing happens outside CI until secrets are configured."
           fi
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$CHECK"

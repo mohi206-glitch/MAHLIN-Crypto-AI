@@ -51,10 +51,10 @@ public class MobileLayoutTest {
         try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
             TestActivity a=c.get();
             Configuration cfg=new Configuration(a.getResources().getConfiguration());cfg.fontScale=1.35f;a.getResources().updateConfiguration(cfg,a.getResources().getDisplayMetrics());
-            a.render();layout(a,320,640);assertEquals(4,a.nav.getChildCount());assertTrue(a.nav.getBottom()<=a.root.getHeight());
-            for(int i=0;i<4;i++){LinearLayout tile=(LinearLayout)a.nav.getChildAt(i);TextView label=(TextView)tile.getChildAt(1);
+            a.render();layout(a,320,640);assertEquals(5,a.nav.getChildCount());assertTrue(a.nav.getBottom()<=a.root.getHeight());
+            for(int i=0;i<5;i++){LinearLayout tile=(LinearLayout)a.nav.getChildAt(i);TextView label=(TextView)tile.getChildAt(1);
                 assertNotNull(label.getLayout());assertTrue(label.getHeight()>=label.getLayout().getHeight()+label.getCompoundPaddingTop()+label.getCompoundPaddingBottom());
-                assertTrue(tile.getBottom()<=a.nav.getHeight());assertTrue(tile.getWidth()>a.dp(50));}
+                assertTrue(tile.getBottom()<=a.nav.getHeight());assertTrue(tile.getWidth()>a.dp(43));}
             screenshot(a.root,"menu-320-large-font");
         }
     }
@@ -68,6 +68,21 @@ public class MobileLayoutTest {
             screenshot(a.root,"full-chart-360");screenshot(a.chartView,"chart-rsi-360");
             int original=a.chartState.visible;a.chartView.zoom(1.5f);assertTrue(a.chartState.visible<original);a.chartView.resetView();
             a.chartSub="MACD";a.render();layout(a,320,640);screenshot(a.chartView,"chart-macd-320");
+        }
+    }
+    @Test public void demoLayoutAndLedgerSurviveReload() throws Exception {
+        try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
+            TestActivity a=c.get();a.page="demo";a.demoTab="opportunities";
+            long now=System.currentTimeMillis();Indicators.Result r=PaperTradingTest.indicators(true);r.time=now-1000;
+            PaperSignal.Plan p=PaperSignal.evaluate("BTCUSDT",PaperSignal.SPOT,"1h",r);
+            PaperMarket.Price q=new PaperMarket.Price(p.symbol,p.market,100,now);
+            a.demoPlans.put(q.key(),p);a.demoPrices.put(q.key(),q);a.render();layout(a,320,640);
+            assertEquals(5,a.nav.getChildCount());assertNotNull(a.demoPriceViews.get(q.key()));screenshot(a.root,"demo-320");
+            PaperStore.transact(a,ledger->PaperLedger.open(ledger,p,q,100,"MANUAL",now));
+            assertEquals(1,PaperStore.load(a).open.size());a.demoTab="positions";a.render();layout(a,360,720);
+            screenshot(a.root,"demo-position-360");
+            PaperStore.transact(a,ledger->PaperLedger.close(ledger,ledger.open.get(0).id,q,"test",now));
+            assertEquals(1,PaperStore.load(a).history.size());
         }
     }
 }
