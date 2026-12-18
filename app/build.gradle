@@ -3,11 +3,11 @@ android {
     namespace 'com.mahlin.crypto'
     compileSdk 34
     defaultConfig {
-        applicationId 'com.mahlin.crypto.v21'
+        applicationId 'com.mahlin.crypto.release'
         minSdk 24
         targetSdk 34
-        versionCode 4
-        versionName '2.2'
+        versionCode 5
+        versionName '2.3'
     }
     buildTypes {
         release {
@@ -15,10 +15,11 @@ android {
             minifyEnabled false
         }
     }
+    testOptions { unitTests.includeAndroidResources = true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
-dependencies { implementation 'com.google.code.gson:gson:2.11.0'; testImplementation 'junit:junit:4.13.2' }
+dependencies { implementation 'com.google.code.gson:gson:2.11.0'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.14.1' }
 

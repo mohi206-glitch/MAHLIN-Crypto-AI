@@ -6,101 +6,172 @@ import android.view.*;
 import java.util.Locale;
 
 final class CandleChart extends View {
+    static final class State {
+        int visible=0,end=0,chosen=-1;
+        void reset(int n){visible=0;end=n;chosen=-1;}
+    }
+    interface Selection { void selected(int index); }
     private final Indicators.Result r;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final int ink,muted,grid,up,down,accent;
-    private final boolean boll;
+    private final int ink,muted,grid,up,down,accent,panel;
+    static final int EMA20=0xffd69a23, EMA50=0xff9670e5, BB=0xff508ccd;
+    private final boolean ema,boll,levels;
     private final String sub;
     private final ScaleGestureDetector scale;
-    private int visible=45,end,chosen=-1;
-    private float downX,lastX; private boolean moved;
-    CandleChart(Context c,Indicators.Result result,int ink,int muted,int grid,int up,int down,int accent,boolean boll,String sub){
-        super(c);r=result;this.ink=ink;this.muted=muted;this.grid=grid;this.up=up;this.down=down;this.accent=accent;this.boll=boll;this.sub=sub;
-        end=r.candles.length;
+    final State state;
+    private final Selection selection;
+    private final int desiredDp;
+    private float downX,downY,lastX,plotLeft,plotRight,plotTop,plotBottom;
+    private boolean moved,horizontal,scaling;
+    CandleChart(Context c,Indicators.Result result,int ink,int muted,int grid,int up,int down,int accent,int panel,
+                boolean ema,boolean boll,boolean levels,String sub,State state,int desiredDp,Selection selection){
+        super(c);r=result;this.ink=ink;this.muted=muted;this.grid=grid;this.up=up;this.down=down;this.accent=accent;this.panel=panel;
+        this.ema=ema;this.boll=boll;this.levels=levels;this.sub=sub;this.state=state;this.desiredDp=desiredDp;this.selection=selection;
+        if(state.end<=0||state.end>r.candles.length)state.end=r.candles.length;
         scale=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-            @Override public boolean onScale(ScaleGestureDetector d){
-                visible=Math.max(15,Math.min(r.candles.length,Math.round(visible/d.getScaleFactor())));
-                end=Math.max(visible,end);chosen=-1;moved=true;invalidate();return true;
-            }
+            @Override public boolean onScaleBegin(ScaleGestureDetector d){scaling=true;moved=true;getParent().requestDisallowInterceptTouchEvent(true);return true;}
+            @Override public boolean onScale(ScaleGestureDetector d){zoom(d.getScaleFactor(),d.getFocusX());return true;}
+            @Override public void onScaleEnd(ScaleGestureDetector d){scaling=false;}
         });
-        setContentDescription("نمودار کندلی؛ با دو انگشت بزرگ‌نمایی و با کشیدن مرور کن؛ لمس برای نمایش OHLC");
+        setContentDescription("نمودار کندلی قابل بزرگ‌نمایی؛ لمس کندل برای قیمت باز، بالا، پایین و بسته");
         setFocusable(true);
     }
     float dp(float v){return v*getResources().getDisplayMetrics().density;}
-    @Override protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),Math.round(dp(340)));}
-    private void label(Canvas c,String s,float x,float y,int color,float size){
-        p.setColor(color);p.setTextSize(dp(size));p.setStyle(Paint.Style.FILL);c.drawText(s,x,y,p);
+    @Override protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(Math.round(dp(desiredDp)),h));}
+    private void label(Canvas c,String s,float x,float y,int color,float size,Paint.Align align){
+        p.setColor(color);p.setTextSize(dp(size));p.setStyle(Paint.Style.FILL);p.setTextAlign(align);c.drawText(s,x,y,p);p.setTextAlign(Paint.Align.LEFT);
     }
     private void line(Canvas c,float x,float y,float x2,float y2,int color,float width){
-        p.setColor(color);p.setStrokeWidth(dp(width));c.drawLine(x,y,x2,y2,p);
+        p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(width));c.drawLine(x,y,x2,y2,p);p.setStyle(Paint.Style.FILL);
     }
-    private float y(double value,double lo,double hi,float top,float bottom){return bottom-(float)((value-lo)/(hi-lo))*(bottom-top);}
-    private String fmt(double v){return MainActivity.val(v);}
+    private void dashed(Canvas c,float x,float y,float x2,float y2,int color){
+        p.setPathEffect(new DashPathEffect(new float[]{dp(4),dp(3)},0));line(c,x,y,x2,y2,color,.8f);p.setPathEffect(null);
+    }
+    private float y(double value,double lo,double hi,float top,float bottom){return ChartMath.priceY(value,lo,hi,top,bottom);}
     private void series(Canvas c,double[] values,int start,int stop,float left,float step,double lo,double hi,float top,float bottom,int color){
         for(int i=start+1;i<stop;i++)if(Double.isFinite(values[i-1])&&Double.isFinite(values[i]))
-            line(c,left+(i-start-.5f)*step,y(values[i-1],lo,hi,top,bottom),left+(i-start+.5f)*step,y(values[i],lo,hi,top,bottom),color,1.2f);
+            line(c,left+(i-start-.5f)*step,y(values[i-1],lo,hi,top,bottom),left+(i-start+.5f)*step,y(values[i],lo,hi,top,bottom),color,1.35f);
     }
+    private void axisBadge(Canvas c,String s,float x,float yy,int color){
+        p.setTextSize(dp(10));float w=Math.min(getWidth()-x-dp(2),p.measureText(s)+dp(10));
+        if(w<=dp(8))return;
+        p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRoundRect(x,yy-dp(8),x+w,yy+dp(8),dp(4),dp(4),p);
+        label(c,s,x+w/2,yy+dp(3.2f),0xffffffff,10,Paint.Align.CENTER);
+    }
+    private void setChosen(int i){state.chosen=i;if(selection!=null)selection.selected(i<0?r.candles.length-1:i);invalidate();}
+    public void zoom(float factor){zoom(factor,(plotLeft+plotRight)/2);}
+    private void zoom(float factor,float focus){
+        if(!Float.isFinite(factor)||factor<=0)return;
+        int n=r.candles.length,old=state.visible>0?state.visible:Math.min(45,n);
+        float frac=plotRight>plotLeft?Math.max(0,Math.min(1,(focus-plotLeft)/(plotRight-plotLeft))):.5f;
+        int next=ChartMath.clamp(Math.round(old/factor),Math.min(10,n),n);
+        int oldStart=Math.max(0,state.end-old);int anchor=oldStart+Math.round(frac*old);
+        state.visible=next;state.end=ChartMath.clamp(anchor+Math.round((1-frac)*next),next,n);setChosen(-1);
+    }
+    public void resetView(){state.reset(r.candles.length);setChosen(-1);invalidate();}
     @Override protected void onDraw(Canvas c){
-        int n=r.candles.length;int start=Math.max(0,end-visible);int stop=Math.min(n,end);
+        super.onDraw(c);
+        int n=r.candles.length;float width=getWidth(),height=getHeight();
+        if(n<2||width<dp(120)||height<dp(160))return;
+        if(state.visible<=0)state.visible=ChartMath.countForWidth(width-dp(64),getResources().getDisplayMetrics().density,n);
+        int stop=ChartMath.clamp(state.end,Math.min(state.visible,n),n),start=Math.max(0,stop-state.visible);
         if(stop-start<2)return;
-        float left=dp(4),right=getWidth()-dp(69),top=dp(45),bottom=dp(217),vTop=dp(224),vBottom=dp(322);
-        if(right<=left)return;
-        float step=(right-left)/(stop-start);double lo=Double.POSITIVE_INFINITY,hi=0,maxVolume=0;
+        double lo=Double.POSITIVE_INFINITY,hi=Double.NEGATIVE_INFINITY,maxVolume=0;
         for(int i=start;i<stop;i++){
             Indicators.Candle k=r.candles[i];lo=Math.min(lo,k.low);hi=Math.max(hi,k.high);
-            lo=Math.min(lo,Math.min(r.ema20Line[i],r.ema50Line[i]));hi=Math.max(hi,Math.max(r.ema20Line[i],r.ema50Line[i]));
+            if(ema){lo=Math.min(lo,Math.min(r.ema20Line[i],r.ema50Line[i]));hi=Math.max(hi,Math.max(r.ema20Line[i],r.ema50Line[i]));}
             if(boll&&Double.isFinite(r.lowerLine[i])){lo=Math.min(lo,r.lowerLine[i]);hi=Math.max(hi,r.upperLine[i]);}
             maxVolume=Math.max(maxVolume,k.volume);
         }
-        double pad=Math.max((hi-lo)*.06,Math.max(hi*1e-8,1e-14));lo-=pad;hi+=pad;
-        int idx=chosen>=start&&chosen<stop?chosen:stop-1;Indicators.Candle k=r.candles[idx];
-        label(c,"O "+fmt(k.open)+"   H "+fmt(k.high),left,dp(14),ink,10);
-        label(c,"L "+fmt(k.low)+"   C "+fmt(k.close),left,dp(29),k.close>=k.open?up:down,10);
-        for(int j=0;j<=4;j++){float yy=top+(bottom-top)*j/4;line(c,left,yy,right,yy,grid,.65f);label(c,String.format(Locale.US,"%.5g",hi-(hi-lo)*j/4),right+dp(4),yy+dp(3),muted,9);}
+        // Historical support/resistance refer to the current analysis, so do not distort
+        // older windows when the user has panned away from the latest bar.
+        if(levels&&stop==n){lo=Math.min(lo,r.support);hi=Math.max(hi,r.resistance);}
+        double pad=Math.max((hi-lo)*.075,Math.max(Math.abs(hi)*1e-8,1e-14));lo-=pad;hi+=pad;
+        final double interval=(hi-lo)/4;
+        p.setTextSize(dp(10));float widest=0;
+        for(int j=0;j<=4;j++)widest=Math.max(widest,p.measureText(ChartMath.axis(hi-interval*j,interval)));
+        int idx=state.chosen>=start&&state.chosen<stop?state.chosen:stop-1;
+        widest=Math.max(widest,p.measureText(ChartMath.axis(r.candles[idx].close,interval)));
+        float axis=Math.min(width*.34f,Math.max(dp(56),widest+dp(14)));
+        float left=dp(8),right=width-axis,top=dp(15),timeY=height-dp(7);
+        float lowerHeight=Math.max(dp(66),Math.min(dp(112),height*.25f));
+        float bottom=timeY-dp(25)-lowerHeight,subTop=bottom+dp(21),subBottom=timeY-dp(15);
+        if(right<=left+dp(30)||bottom<=top+dp(35))return;
+        plotLeft=left;plotRight=right;plotTop=top;plotBottom=bottom;
+        float step=(right-left)/(stop-start);
+        float markerY=y(r.candles[idx].close,lo,hi,top,bottom);
+        // Price grid and independently measured right-side labels.
+        for(int j=0;j<=4;j++){
+            float yy=top+(bottom-top)*j/4;line(c,left,yy,right,yy,grid,.65f);
+            if(Math.abs(yy-markerY)>dp(14))label(c,ChartMath.axis(hi-interval*j,interval),width-dp(3),yy+dp(3),muted,10,Paint.Align.RIGHT);
+        }
+        line(c,right,top,right,subBottom,grid,.7f);
+        int tickCount=Math.max(2,Math.min(4,(int)((right-left)/dp(76))));
+        for(int j=0;j<tickCount;j++){
+            int i=start+Math.round((stop-start-1)*j/(float)(tickCount-1));float x=left+(i-start+.5f)*step;
+            line(c,x,top,x,subBottom,grid,.6f);
+            String tm=new java.text.SimpleDateFormat(stop-start>80?"MM/dd":"MM/dd HH:mm",Locale.US).format(new java.util.Date(r.candles[i].time));
+            Paint.Align align=j==0?Paint.Align.LEFT:j==tickCount-1?Paint.Align.RIGHT:Paint.Align.CENTER;
+            label(c,tm,j==0?left:j==tickCount-1?right:x,timeY,muted,9.5f,align);
+        }
         c.save();c.clipRect(left,top,right,bottom);
+        if(levels&&stop==n){
+            dashed(c,left,y(r.support,lo,hi,top,bottom),right,y(r.support,lo,hi,top,bottom),up);
+            dashed(c,left,y(r.resistance,lo,hi,top,bottom),right,y(r.resistance,lo,hi,top,bottom),down);
+        }
         for(int i=start;i<stop;i++){
-            k=r.candles[i];float x=left+(i-start+.5f)*step;int color=k.close>=k.open?up:down;
-            line(c,x,y(k.high,lo,hi,top,bottom),x,y(k.low,lo,hi,top,bottom),color,1);
+            Indicators.Candle k=r.candles[i];float x=left+(i-start+.5f)*step;int color=k.close>=k.open?up:down;
+            line(c,x,y(k.high,lo,hi,top,bottom),x,y(k.low,lo,hi,top,bottom),color,.95f);
             float a=y(Math.max(k.open,k.close),lo,hi,top,bottom),b=y(Math.min(k.open,k.close),lo,hi,top,bottom);
             p.setColor(color);p.setStyle(Paint.Style.FILL);float half=Math.max(dp(.5f),step*.31f);c.drawRect(x-half,a,x+half,Math.max(a+dp(1),b),p);
         }
-        series(c,r.ema20Line,start,stop,left,step,lo,hi,top,bottom,accent);
-        series(c,r.ema50Line,start,stop,left,step,lo,hi,top,bottom,0xff8e6ce0);
-        if(boll){series(c,r.upperLine,start,stop,left,step,lo,hi,top,bottom,muted);series(c,r.lowerLine,start,stop,left,step,lo,hi,top,bottom,muted);}
-        if(chosen>=start&&chosen<stop){float x=left+(chosen-start+.5f)*step;line(c,x,top,x,bottom,muted,.9f);float yy=y(r.candles[chosen].close,lo,hi,top,bottom);line(c,left,yy,right,yy,muted,.9f);}
+        if(ema){series(c,r.ema20Line,start,stop,left,step,lo,hi,top,bottom,EMA20);series(c,r.ema50Line,start,stop,left,step,lo,hi,top,bottom,EMA50);}
+        if(boll){series(c,r.upperLine,start,stop,left,step,lo,hi,top,bottom,BB);series(c,r.lowerLine,start,stop,left,step,lo,hi,top,bottom,BB);}
+        int markerColor=r.candles[idx].close>=r.candles[idx].open?up:down;
+        dashed(c,left,markerY,right,markerY,markerColor);
         c.restore();
+        axisBadge(c,ChartMath.axis(r.candles[idx].close,interval),right+dp(2),markerY,markerColor);
+        line(c,left,bottom+dp(8),right,bottom+dp(8),grid,1);
         if("RSI".equals(sub)){
-            for(int level:new int[]{30,70}){float yy=y(level,0,100,vTop,vBottom);line(c,left,yy,right,yy,grid,.8f);label(c,""+level,right+dp(4),yy+dp(3),muted,9);}
-            series(c,r.rsiLine,start,stop,left,step,0,100,vTop,vBottom,accent);
-            label(c,"RSI 14",left,vTop+dp(12),muted,10);
+            for(int level:new int[]{30,50,70}){float yy=y(level,0,100,subTop,subBottom);dashed(c,left,yy,right,yy,grid);label(c,""+level,width-dp(3),yy+dp(3),muted,10,Paint.Align.RIGHT);}
+            series(c,r.rsiLine,start,stop,left,step,0,100,subTop,subBottom,accent);
+            label(c,"RSI 14",left,subTop-dp(4),ink,10,Paint.Align.LEFT);
+            label(c,MainActivity.n(r.rsiLine[idx]),right,subTop-dp(4),accent,10,Paint.Align.RIGHT);
         }else if("MACD".equals(sub)){
-            double m=1e-14;for(int i=start;i<stop;i++)m=Math.max(m,Math.max(Math.abs(r.macdLine[i]),Math.max(Math.abs(r.signalLine[i]),Math.abs(r.macdLine[i]-r.signalLine[i]))));
-            float zero=y(0,-m,m,vTop,vBottom);line(c,left,zero,right,zero,grid,.8f);
-            for(int i=start;i<stop;i++){double v=r.macdLine[i]-r.signalLine[i];float x=left+(i-start+.5f)*step,yy=y(v,-m,m,vTop,vBottom);p.setColor(v>=0?up:down);c.drawRect(x-step*.24f,Math.min(yy,zero),x+step*.24f,Math.max(yy,zero)+1,p);}
-            series(c,r.macdLine,start,stop,left,step,-m,m,vTop,vBottom,accent);series(c,r.signalLine,start,stop,left,step,-m,m,vTop,vBottom,0xff8e6ce0);label(c,"MACD",left,vTop+dp(12),muted,10);
+            double m=1e-14;for(int i=start;i<stop;i++)m=Math.max(m,Math.max(Math.abs(r.macdLine[i]),Math.max(Math.abs(r.signalLine[i]),Math.abs(r.macdLine[i]-r.signalLine[i]))));m*=1.08;
+            float zero=y(0,-m,m,subTop,subBottom);line(c,left,zero,right,zero,grid,.8f);label(c,"0",width-dp(3),zero+dp(3),muted,10,Paint.Align.RIGHT);
+            for(int i=start;i<stop;i++){double v=r.macdLine[i]-r.signalLine[i];float x=left+(i-start+.5f)*step,yy=y(v,-m,m,subTop,subBottom);p.setStyle(Paint.Style.FILL);p.setColor(v>=0?up:down);c.drawRect(x-step*.24f,Math.min(yy,zero),x+step*.24f,Math.max(yy,zero)+1,p);}
+            series(c,r.macdLine,start,stop,left,step,-m,m,subTop,subBottom,accent);series(c,r.signalLine,start,stop,left,step,-m,m,subTop,subBottom,EMA50);
+            label(c,"MACD",left,subTop-dp(4),ink,10,Paint.Align.LEFT);label(c,ChartMath.shortPrice(r.macdLine[idx]),right,subTop-dp(4),accent,10,Paint.Align.RIGHT);
         }else{
-            for(int i=start;i<stop;i++){k=r.candles[i];float x=left+(i-start+.5f)*step;float yy=vBottom-(float)(maxVolume==0?0:k.volume/maxVolume)*(vBottom-vTop-dp(15));p.setColor(k.close>=k.open?up:down);c.drawRect(x-step*.3f,yy,x+step*.3f,vBottom,p);}label(c,"Volume",left,vTop+dp(12),muted,10);
+            for(int i=start;i<stop;i++){Indicators.Candle k=r.candles[i];float x=left+(i-start+.5f)*step;float yy=subBottom-(float)(maxVolume==0?0:k.volume/maxVolume)*(subBottom-subTop);p.setColor(k.close>=k.open?up:down);p.setStyle(Paint.Style.FILL);c.drawRect(x-step*.3f,yy,x+step*.3f,subBottom,p);}
+            label(c,"VOL",left,subTop-dp(4),ink,10,Paint.Align.LEFT);
+            label(c,MainActivity.volume(r.candles[idx].volume),right,subTop-dp(4),muted,10,Paint.Align.RIGHT);
         }
-        label(c,MainActivity.time(r.candles[start].time),left,dp(337),muted,9);
-        if(chosen>=start&&chosen<stop)label(c,MainActivity.time(r.candles[chosen].time),right-dp(78),dp(337),ink,9);
-        else label(c,MainActivity.time(r.candles[stop-1].time),right-dp(78),dp(337),muted,9);
+        if(state.chosen>=start&&state.chosen<stop){
+            float x=left+(state.chosen-start+.5f)*step;dashed(c,x,top,x,subBottom,muted);
+        }
     }
-    @Override public boolean onTouchEvent(android.view.MotionEvent e){
-        scale.onTouchEvent(e);float x=e.getX();
+    @Override public boolean onTouchEvent(MotionEvent e){
+        scale.onTouchEvent(e);float x=e.getX(),yy=e.getY();
         switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN:downX=lastX=x;moved=false;getParent().requestDisallowInterceptTouchEvent(true);return true;
-            case MotionEvent.ACTION_POINTER_DOWN:moved=true;return true;
+            case MotionEvent.ACTION_DOWN:downX=lastX=x;downY=yy;moved=false;horizontal=false;scaling=false;return true;
+            case MotionEvent.ACTION_POINTER_DOWN:moved=true;scaling=true;getParent().requestDisallowInterceptTouchEvent(true);return true;
             case MotionEvent.ACTION_MOVE:
-                if(!scale.isInProgress()&&e.getPointerCount()==1&&Math.abs(x-downX)>dp(7)){
-                    float step=Math.max(1,(getWidth()-dp(73))/Math.min(visible,end));
-                    int shift=(int)((x-lastX)/step);
-                    if(shift!=0){end=Math.max(Math.min(visible,r.candles.length),Math.min(r.candles.length,end-shift));lastX+=shift*step;chosen=-1;invalidate();}moved=true;
+                if(!scaling&&!scale.isInProgress()&&e.getPointerCount()==1){
+                    float dx=x-downX,dy=yy-downY;
+                    if(!horizontal&&Math.abs(dx)>dp(6)&&Math.abs(dx)>Math.abs(dy)){horizontal=true;getParent().requestDisallowInterceptTouchEvent(true);}
+                    if(horizontal){float step=Math.max(1,(plotRight-plotLeft)/Math.max(1,Math.min(state.visible,state.end)));
+                        int shift=(int)((x-lastX)/step);
+                        if(shift!=0){state.end=ChartMath.clamp(state.end-shift,Math.min(state.visible,r.candles.length),r.candles.length);lastX+=shift*step;setChosen(-1);}moved=true;
+                    }else if(Math.abs(dy)>dp(6))moved=true;
                 }return true;
             case MotionEvent.ACTION_UP:
-                if(!moved){int start=Math.max(0,end-visible);int i=start+(int)((x-dp(4))/(Math.max(1,getWidth()-dp(73)))*(end-start));chosen=Math.max(start,Math.min(end-1,i));invalidate();performClick();}
-                getParent().requestDisallowInterceptTouchEvent(false);return true;
-            case MotionEvent.ACTION_CANCEL:getParent().requestDisallowInterceptTouchEvent(false);return true;
-        }return true;
+                if(!moved&&plotRight>plotLeft){int start=Math.max(0,state.end-state.visible);setChosen(ChartMath.selectedAt(x,plotLeft,plotRight,start,state.end));performClick();}
+                getParent().requestDisallowInterceptTouchEvent(false);scaling=false;return true;
+            case MotionEvent.ACTION_CANCEL:getParent().requestDisallowInterceptTouchEvent(false);scaling=false;return true;
+        }
+        return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}
 }

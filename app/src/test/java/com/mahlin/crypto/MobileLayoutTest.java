@@ -1,0 +1,71 @@
+package com.mahlin.crypto;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.content.res.Configuration;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import android.widget.LinearLayout;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import java.io.*;
+import java.util.ArrayList;
+import java.util.List;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=34,qualifiers="w360dp-h720dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class MobileLayoutTest {
+    public static class TestActivity extends MainActivity {
+        @Override void refreshBinance(){}
+        @Override void refreshTab(){}
+        @Override void loadDetail(){}
+    }
+    static Indicators.Result sample(){
+        List<Indicators.Candle> candles=new ArrayList<>();
+        long base=1700000000000L;
+        double last=0.0000138;
+        for(int i=0;i<180;i++){
+            double close=.0000136+Math.sin(i*.27)*.0000008-i*.000000007;
+            candles.add(new Indicators.Candle(last,Math.max(last,close)+.00000016,Math.min(last,close)-.00000013,close,300000+100000*Math.cos(i*.55),base+i*3600000L));last=close;
+        }
+        return Indicators.calculate(candles);
+    }
+    void layout(TestActivity a,int w,int h){
+        a.root.measure(View.MeasureSpec.makeMeasureSpec(a.dp(w),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(a.dp(h),View.MeasureSpec.EXACTLY));
+        a.root.layout(0,0,a.dp(w),a.dp(h));
+    }
+    void screenshot(View v,String name) throws Exception {
+        File dir=new File("build/visual-check");assertTrue(dir.exists()||dir.mkdirs());
+        Bitmap bm=Bitmap.createBitmap(v.getWidth(),v.getHeight(),Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(bm));try(FileOutputStream file=new FileOutputStream(new File(dir,name+".png"))){assertTrue(bm.compress(Bitmap.CompressFormat.PNG,100,file));}
+        bm.recycle();
+    }
+    @Test public void narrowMenuLabelsDoNotClip() throws Exception {
+        try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
+            TestActivity a=c.get();
+            Configuration cfg=new Configuration(a.getResources().getConfiguration());cfg.fontScale=1.35f;a.getResources().updateConfiguration(cfg,a.getResources().getDisplayMetrics());
+            a.render();layout(a,320,640);assertEquals(4,a.nav.getChildCount());assertTrue(a.nav.getBottom()<=a.root.getHeight());
+            for(int i=0;i<4;i++){LinearLayout tile=(LinearLayout)a.nav.getChildAt(i);TextView label=(TextView)tile.getChildAt(1);
+                assertNotNull(label.getLayout());assertTrue(label.getHeight()>=label.getLayout().getHeight()+label.getCompoundPaddingTop()+label.getCompoundPaddingBottom());
+                assertTrue(tile.getBottom()<=a.nav.getHeight());assertTrue(tile.getWidth()>a.dp(50));}
+            screenshot(a.root,"menu-320-large-font");
+        }
+    }
+    @Test public void rendersChartAndFullScreenWithRealViewGeometry() throws Exception {
+        try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
+            TestActivity a=c.get();a.page="detail";a.selected="TEST";a.selectedSymbol="TESTUSDT";a.detail=sample();a.chartSub="RSI";a.boll=true;a.render();layout(a,360,720);
+            assertNotNull(a.chartView);assertTrue(a.chartView.getWidth()>=a.dp(300));assertTrue(a.chartView.getHeight()>=a.dp(320));screenshot(a.root,"chart-360");
+            a.chartFull=true;a.render();layout(a,360,720);assertEquals(View.GONE,a.nav.getVisibility());assertTrue(a.chartView.getWidth()>=a.dp(340));
+            screenshot(a.root,"full-chart-360");screenshot(a.chartView,"chart-rsi-360");
+            int original=a.chartState.visible;a.chartView.zoom(1.5f);assertTrue(a.chartState.visible<original);a.chartView.resetView();
+            a.chartSub="MACD";a.render();layout(a,320,640);screenshot(a.chartView,"chart-macd-320");
+        }
+    }
+}
