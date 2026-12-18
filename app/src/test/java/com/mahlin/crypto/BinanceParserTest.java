@@ -18,8 +18,14 @@ public class BinanceParserTest {
         List<BinanceParser.Ticker> a=BinanceParser.tickers(new StringReader(j),Collections.singletonMap("BTCUSDT","BTC"));
         assertEquals(1,a.size());assertEquals(5,a.get(0).change,.0001);assertEquals(1000,a.get(0).volume,0);
     }
+    @Test public void tickerTimestampAndCountRetained() throws Exception {
+        String j="[{\"symbol\":\"BTCUSDT\",\"lastPrice\":\"101\",\"openPrice\":\"100\",\"quoteVolume\":\"500\",\"closeTime\":12345,\"count\":42}]";
+        BinanceParser.Ticker t=BinanceParser.tickers(new StringReader(j),Collections.singletonMap("BTCUSDT","BTC")).get(0);
+        assertEquals(12345,t.closeTime);assertEquals(42,t.count);
+    }
     @Test public void fullTickerRetainsProvidedChange() throws Exception {
         String j="[{\"symbol\":\"BTCUSDT\",\"lastPrice\":\"90\",\"priceChangePercent\":\"-10\",\"quoteVolume\":\"500\"}]";
         assertEquals(-10,BinanceParser.tickers(new StringReader(j),Collections.singletonMap("BTCUSDT","BTC")).get(0).change,0);
     }
 }
+

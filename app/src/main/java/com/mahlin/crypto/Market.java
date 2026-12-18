@@ -11,13 +11,37 @@ final class Market {
     static final String[] WATCH = {"BTC","ETH","SOL","SUI","LDO","LUMIA","TUT"};
     static final String[] FRAMES = {"15m","1h","4h","1d"};
 
+    private static final java.util.concurrent.atomic.AtomicLong BINANCE_PAUSE=new java.util.concurrent.atomic.AtomicLong();
+    private static void validateStatus(HttpURLConnection c,int status)throws IOException{
+        if(status==200)return;
+        if((status==429||status==418)&&c.getURL().getHost().equals("data-api.binance.vision")){
+            long seconds=120;
+            try{seconds=Math.max(60,Math.min(86400,Long.parseLong(c.getHeaderField("Retry-After"))));}catch(Exception ignored){}
+            BINANCE_PAUSE.accumulateAndGet(android.os.SystemClock.elapsedRealtime()+seconds*1000L,Math::max);
+        }
+        throw new HttpError(status);
+    }
+    static void validateEndpoint(String raw)throws IOException{
+        URL url=new URL(raw);
+        if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||(url.getPort()!=-1&&url.getPort()!=443)||
+           !("data-api.binance.vision".equals(url.getHost())||"api1.tabdeal.org".equals(url.getHost())))
+           throw new IOException("Unapproved market endpoint");
+    }
+    static HttpURLConnection connection(String raw)throws IOException{
+        validateEndpoint(raw);URL url=new URL(raw);
+        if(url.getHost().equals("data-api.binance.vision")&&android.os.SystemClock.elapsedRealtime()<BINANCE_PAUSE.get())throw new HttpError(429);
+        HttpURLConnection c=(HttpURLConnection)url.openConnection();
+        c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+        c.setRequestProperty("Accept","application/json");
+        return c;
+    }
     static String get(String url) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = connection(url);
         c.setConnectTimeout(7000); c.setReadTimeout(10000);
         c.setRequestProperty("Accept","application/json");
         try {
             int status = c.getResponseCode();
-            if (status != 200) throw new IOException("HTTP " + status);
+            validateStatus(c,status);
             try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] b = new byte[8192]; int n;
                 while ((n = in.read(b)) != -1) {
@@ -31,15 +55,17 @@ final class Market {
     }
     static class Quote {
         final String symbol, base, price;
-        final double change, volume;
-        Quote(String symbol,String base,String price,double change,double volume) {
-            this.symbol=symbol; this.base=base; this.price=price; this.change=change; this.volume=volume;
+        final double change, volume; final long closeTime, count;
+        Quote(String symbol,String base,String price,double change,double volume,long closeTime,long count) {
+            this.symbol=symbol; this.base=base; this.price=price; this.change=change; this.volume=volume;this.closeTime=closeTime;this.count=count;
         }
+        boolean fresh(long now){return closeTime>0 && now-closeTime<=180000L && closeTime-now<=60000L && count!=0&&volume>0;}
     }
     static class Snapshot {
         final ArrayList<Quote> rows = new ArrayList<>();
         final HashMap<String,Quote> byBase = new HashMap<>();
-        long received;
+        long received; int expected;
+        boolean fresh(long now){return received>0 && now-received<=180000L && received-now<=60000L;}
     }
     // Stream heavy catalog and ticker responses without holding the entire JSON in RAM.
     interface ReaderParser<T>{T parse(Reader r) throws Exception;}
@@ -58,12 +84,12 @@ final class Market {
         @Override public int read(byte[] b,int off,int len)throws IOException{int n=in.read(b,off,len);check(n);return n;}
     }
     static <T> T stream(String url,ReaderParser<T> parser) throws Exception{
-        HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
+        HttpURLConnection c=connection(url);
         c.setConnectTimeout(9000);c.setReadTimeout(20000);
         c.setRequestProperty("Accept","application/json");
         try{
             int status=c.getResponseCode();
-            if(status!=200)throw new HttpError(status);
+            validateStatus(c,status);
             try(Reader reader=new BufferedReader(new InputStreamReader(new BoundedStream(c.getInputStream()),"UTF-8"),16384)){
                 return parser.parse(reader);
             }
@@ -94,9 +120,9 @@ final class Market {
         }catch(Exception e){throw new IOException("ticker/24hr: "+e.getMessage(),e);}
         Snapshot s=new Snapshot();
         for(BinanceParser.Ticker t:tickers){
-            Quote q=new Quote(t.symbol,t.base,t.price,t.change,t.volume);s.rows.add(q);s.byBase.put(q.base,q);
+            Quote q=new Quote(t.symbol,t.base,t.price,t.change,t.volume,t.closeTime,t.count);s.rows.add(q);s.byBase.put(q.base,q);
         }
-        s.received=System.currentTimeMillis();return s;
+        s.expected=active.size();s.received=System.currentTimeMillis();return s;
     }
     static class TabMarket {
         final String symbol,base,quote;
@@ -123,21 +149,24 @@ final class Market {
         if(a.length()==0)throw new IOException("No recent trades");
         JSONObject t=a.getJSONObject(0);
         String p=t.getString("price");long time=t.getLong("time");
-        if(!(Double.parseDouble(p)>0)||time<=0)throw new IOException("Invalid trade");
+        if(!Double.isFinite(Double.parseDouble(p))||!(Double.parseDouble(p)>0)||time<=0)throw new IOException("Invalid trade");
         return new Trade(p,time);
     }
     static Indicators.Result technical(String symbol,String frame) throws Exception {
-        JSONArray a=new JSONArray(get(BINANCE+"klines?symbol="+URLEncoder.encode(symbol,"UTF-8")+"&interval="+frame+"&limit=121"));
+        if(!Arrays.asList(FRAMES).contains(frame))throw new IOException("Invalid interval");
+        // Server time before candle fetch: never treat a candle that was open at request start as closed.
+        long now=new JSONObject(get(BINANCE+"time")).getLong("serverTime");
+        JSONArray a=new JSONArray(get(BINANCE+"klines?symbol="+URLEncoder.encode(symbol,"UTF-8")+"&interval="+frame+"&limit=251"));
         ArrayList<Indicators.Candle> c=new ArrayList<>();
-        long now=System.currentTimeMillis();
         for(int i=0;i<a.length();i++){
             JSONArray row=a.getJSONArray(i);
             long closeAt=row.getLong(6);
             if(closeAt>=now)continue;
-            c.add(new Indicators.Candle(row.getDouble(2),row.getDouble(3),row.getDouble(4),row.getDouble(5),closeAt));
+            c.add(new Indicators.Candle(row.getDouble(1),row.getDouble(2),row.getDouble(3),row.getDouble(4),row.getDouble(5),closeAt));
         }
         long period="15m".equals(frame)?900000L:"1h".equals(frame)?3600000L:"4h".equals(frame)?14400000L:86400000L;
-        if(c.isEmpty() || now-c.get(c.size()-1).time>2*period)throw new IOException("Stale candles");
-        return Indicators.calculate(c);
+        if(c.isEmpty() || now-c.get(c.size()-1).time>period+60000L)throw new IOException("Stale candles");
+        Indicators.validateSpacing(c,period);return Indicators.calculate(c);
     }
 }
+

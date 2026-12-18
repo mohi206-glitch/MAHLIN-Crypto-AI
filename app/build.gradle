@@ -6,8 +6,14 @@ android {
         applicationId 'com.mahlin.crypto.v21'
         minSdk 24
         targetSdk 34
-        versionCode 3
-        versionName '2.1'
+        versionCode 4
+        versionName '2.2'
+    }
+    buildTypes {
+        release {
+            debuggable false
+            minifyEnabled false
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -15,3 +21,4 @@ android {
     }
 }
 dependencies { implementation 'com.google.code.gson:gson:2.11.0'; testImplementation 'junit:junit:4.13.2' }
+

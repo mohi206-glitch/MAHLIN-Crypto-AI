@@ -8,8 +8,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -17,16 +20,42 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Test indicators and build APK
-        run: gradle testDebugUnitTest assembleDebug --stacktrace
-      - name: Verify APK signature
+      - name: Test and compile non-debuggable release
+        run: gradle testDebugUnitTest lintRelease assembleRelease --stacktrace
+      - name: Align and sign release
+        env:
+          STORED_KEY: ${{ secrets.MAHLIN_KEYSTORE_BASE64 }}
+          STORED_PASSWORD: ${{ secrets.MAHLIN_KEYSTORE_PASSWORD }}
+        shell: bash
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          set -euo pipefail
+          KEY="$RUNNER_TEMP/mahlin.jks"
+          trap 'rm -f "$KEY"' EXIT
+          if [[ -n "$STORED_KEY" && -n "$STORED_PASSWORD" ]]; then
+            printf '%s' "$STORED_KEY" | base64 --decode > "$KEY"
+            export APK_PASS="$STORED_PASSWORD"
+          elif [[ -n "$STORED_KEY" || -n "$STORED_PASSWORD" ]]; then
+            echo "Both signing secrets must be set" >&2
+            exit 1
+          else
+            export APK_PASS="$(openssl rand -hex 24)"
+            echo "::add-mask::$APK_PASS"
+            keytool -genkeypair -keystore "$KEY" -storepass:env APK_PASS -keypass:env APK_PASS -alias mahlin -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=MAHLIN Test Release"
+            echo "Test signing key only; not suitable for in-place updates."
+          fi
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1 | xargs dirname)"
+          mkdir -p dist
+          "$BUILD_TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias mahlin --ks-pass env:APK_PASS --key-pass env:APK_PASS --out dist/MAHLIN-Crypto-AI-v2.2.apk "$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs dist/MAHLIN-Crypto-AI-v2.2.apk
+          "$BUILD_TOOLS/aapt" dump badging dist/MAHLIN-Crypto-AI-v2.2.apk
+          if "$BUILD_TOOLS/aapt" dump badging dist/MAHLIN-Crypto-AI-v2.2.apk | grep -q '^application-debuggable'; then
+            echo "Unexpected debuggable APK" >&2; exit 1
+          fi
+          sha256sum dist/MAHLIN-Crypto-AI-v2.2.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MAHLIN-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: dist/MAHLIN-Crypto-AI-v2.2.apk
           if-no-files-found: error

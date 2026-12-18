@@ -1,9 +1,10 @@
-# MAHLIN Crypto AI 2.0
-Native Android / Java. Android SDK 34, JDK 17, Gradle 8.7. Public market data only; no account keys or trades.
-- Binance active USDT spot markets: 24h gain/loss, liquidity via quote volume, searchable symbols, seven-coin watchlist.
-- Binance closed-candle RSI 14, EMA 20/50, MACD 12/26/9, 20-bar historical support/resistance and relative volume on 15m, 1h, 4h, daily. Rule count 0-7 is not a forecast or a probability.
-- Tabdeal documented public exchangeInfo/trades: IRT and USDT market discovery and one-symbol latest trade on demand. No Tabdeal historical candle or full 24h ranking endpoint in the official spot docs. Binance data is labeled separately.
-- Opt-in JobScheduler alerts, roughly 15 minutes or more depending on Android scheduling, max one notification per coin per four hours. Foreground watch/market refresh every minute when enabled. No guaranteed delivery.
-- APK is a debug build; different CI signing key may require uninstall of the previous debug version. Never disable Play Protect.
-Sources: https://docs.tabdeal.org/ and https://developers.binance.com/en/docs/products/spot/rest-api
-Unit tests: gradle testDebugUnitTest. Build: gradle assembleDebug.
+# MAHLIN Crypto AI 2.2
+Independent Persian-first Android public-market monitoring app (Java / SDK 34 / minSdk 24). Read-only: no accounts, private keys, deposits, orders or automated trades.
+- Binance active USDT spot markets: rolling 24-hour price change and quote volume, data receipt and ticker interval timestamps, cached last successful snapshot, optional volume filter, search and incremental pagination, editable 15-symbol watchlist. A ticker interval close time is not a last-trade timestamp.
+- Closed-candle OHLC chart, time/price axes, volume, pan, pinch zoom and tap details. EMA20/50, RSI14, MACD12/26/9, Bollinger20±2 population SD, Wilder ATR14, prior-20-bar high/low, drawdown from recent high and reasoned weakness score. Four independently evaluated timeframes; no machine-learning or probability forecast. Uses up to 250 closed candles; EMA first-sample initialization, RSI/ATR Wilder initialization. Insufficient, stale and gapped history rejected.
+- Tabdeal public exchangeInfo/trades: IRT/USDT discovery and latest trade on demand; Binance analysis is separate. No claim of Tabdeal candles.
+- Opt-in configurable 3/5/8/10% drop notifications and 1h weakness score, Android JobScheduler (15 minutes or more, not real-time), status and partial-check reporting, four-hour per-coin cooldown.
+- Original light teal exchange-inspired UI with optional dark theme. The app is not affiliated with any exchange.
+- Security: HTTPS only, fixed allowed hostnames and ports, no redirects, system CAs only, no cleartext/backup, only required permissions, private app cache, no account credential handling; release is non-debuggable, APK signature verified in CI. IP-based Binance throttling with Retry-After. Not an independent penetration test.
+- CI: set repository Actions secrets MAHLIN_KEYSTORE_BASE64 (base64 private PKCS12/JKS keystore with alias mahlin) and MAHLIN_KEYSTORE_PASSWORD (same store/key password) for stable signing. Keep the key backed up privately, never commit it. Until configured, CI creates an ephemeral test-release certificate, so updating an installed APK signed with another certificate requires uninstalling first; this erases local settings. Package ID intentionally remains com.mahlin.crypto.v21. 
+- Tests: gradle testDebugUnitTest lintRelease assembleRelease. Workflow aligns/signs/verifies APK and checks it is not debuggable. Sources: https://developers.binance.com/en/docs/products/spot/rest-api and https://docs.tabdeal.org/.
