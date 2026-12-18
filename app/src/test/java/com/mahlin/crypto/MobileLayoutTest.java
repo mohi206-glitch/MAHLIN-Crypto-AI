@@ -61,8 +61,10 @@ public class MobileLayoutTest {
     @Test public void rendersChartAndFullScreenWithRealViewGeometry() throws Exception {
         try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
             TestActivity a=c.get();a.page="detail";a.selected="TEST";a.selectedSymbol="TESTUSDT";a.detail=sample();a.chartSub="RSI";a.boll=true;a.render();layout(a,360,720);
-            assertNotNull(a.chartView);assertTrue(a.chartView.getWidth()>=a.dp(300));assertTrue(a.chartView.getHeight()>=a.dp(320));screenshot(a.root,"chart-360");
+            assertNotNull(a.chartView);assertTrue(a.chartView.getWidth()>=a.dp(300));assertTrue(a.chartView.getHeight()>=a.dp(300));screenshot(a.root,"chart-360");
             a.chartFull=true;a.render();layout(a,360,720);assertEquals(View.GONE,a.nav.getVisibility());assertTrue(a.chartView.getWidth()>=a.dp(340));
+            int[] loc=new int[2];int[] rootLoc=new int[2];a.chartView.getLocationOnScreen(loc);a.root.getLocationOnScreen(rootLoc);
+            assertTrue("Full chart must fit its screen",loc[1]-rootLoc[1]+a.chartView.getHeight()<=a.root.getHeight());
             screenshot(a.root,"full-chart-360");screenshot(a.chartView,"chart-rsi-360");
             int original=a.chartState.visible;a.chartView.zoom(1.5f);assertTrue(a.chartState.visible<original);a.chartView.resetView();
             a.chartSub="MACD";a.render();layout(a,320,640);screenshot(a.chartView,"chart-macd-320");

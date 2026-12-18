@@ -70,7 +70,7 @@ final class CandleChart extends View {
     }
     public void resetView(){state.reset(r.candles.length);setChosen(-1);invalidate();}
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);
+        super.onDraw(c);c.drawColor(panel);
         int n=r.candles.length;float width=getWidth(),height=getHeight();
         if(n<2||width<dp(120)||height<dp(160))return;
         if(state.visible<=0)state.visible=ChartMath.countForWidth(width-dp(64),getResources().getDisplayMetrics().density,n);
@@ -118,6 +118,9 @@ final class CandleChart extends View {
         if(levels&&stop==n){
             dashed(c,left,y(r.support,lo,hi,top,bottom),right,y(r.support,lo,hi,top,bottom),up);
             dashed(c,left,y(r.resistance,lo,hi,top,bottom),right,y(r.resistance,lo,hi,top,bottom),down);
+            float sy=y(r.support,lo,hi,top,bottom),ry=y(r.resistance,lo,hi,top,bottom);
+            label(c,"S",left+dp(3),Math.max(top+dp(10),Math.min(bottom-dp(3),sy-dp(3))),up,10,Paint.Align.LEFT);
+            label(c,"R",right-dp(3),Math.max(top+dp(10),Math.min(bottom-dp(3),ry-dp(3))),down,10,Paint.Align.RIGHT);
         }
         for(int i=start;i<stop;i++){
             Indicators.Candle k=r.candles[i];float x=left+(i-start+.5f)*step;int color=k.close>=k.open?up:down;

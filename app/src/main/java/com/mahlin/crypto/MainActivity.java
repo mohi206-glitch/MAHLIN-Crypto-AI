@@ -116,7 +116,7 @@ public class MainActivity extends Activity {
     void render(){
         if(isFinishing()||isDestroyed())return;
         int y=scroll.getScrollY();boolean full=page.equals("detail")&&chartFull;
-        brand.setVisibility(full?View.GONE:View.VISIBLE);status.setVisibility(full?View.GONE:View.VISIBLE);nav.setVisibility(full?View.GONE:View.VISIBLE);
+        boolean detailPage=page.equals("detail");brand.setVisibility(detailPage?View.GONE:View.VISIBLE);status.setVisibility(detailPage?View.GONE:View.VISIBLE);nav.setVisibility(full?View.GONE:View.VISIBLE);
         root.setPadding(full?dp(3):dp(12),full?dp(2):dp(8),full?dp(3):dp(12),dp(4));body.setPadding(0,dp(4),0,dp(14));chartView=null;
         makeNav();body.removeAllViews();marketSearch=null;marketUpdate=null;marketRefresh=null;marketError=null;
         updateStatus();
@@ -286,8 +286,8 @@ public class MainActivity extends Activity {
     void showChartPanel(Indicators.Result r){
         LinearLayout panel=vertical();panel.setBackground(bg(PANEL,12));panel.setPadding(dp(6),dp(5),dp(6),dp(5));put(body,panel);
         LinearLayout summary=horizontal();summary.setGravity(Gravity.CENTER_VERTICAL);
-        TextView value=text(val(r.close),25,INK);value.setTypeface(null,Typeface.BOLD);summary.addView(value,new LinearLayout.LayoutParams(0,-2,1));
-        TextView move=text(p(r.change),15,r.change>=0?GREEN:RED);summary.addView(move,new LinearLayout.LayoutParams(-2,-2));put(panel,summary);
+        TextView value=text(val(r.close),chartFull?18:22,INK);value.setTypeface(null,Typeface.BOLD);summary.addView(value,new LinearLayout.LayoutParams(0,-2,1));
+        TextView move=text(p(r.change),13,r.change>=0?GREEN:RED);summary.addView(move,new LinearLayout.LayoutParams(-2,-2));if(!chartFull)put(panel,summary);
         TextView selectedTime=text("آخرین کندل بسته: "+time(r.time)+"  |  USDT",11,MUTED);put(panel,selectedTime);
         final TextView[] ohlc=new TextView[4];String[] keys={"O","H","L","C"};
         for(int j=0;j<2;j++){LinearLayout row=horizontal();
@@ -296,10 +296,16 @@ public class MainActivity extends Activity {
             if(i==0)emaOverlay=!emaOverlay;else if(i==1)boll=!boll;else levelOverlay=!levelOverlay;render();
         });
         String[] subs={"Volume","RSI","MACD"};chartControls(panel,new String[]{"حجم","RSI","MACD"},new boolean[]{chartSub.equals("Volume"),chartSub.equals("RSI"),chartSub.equals("MACD")},i->{chartSub=subs[i];render();});
-        String legends=(emaOverlay?"EMA20   EMA50   ":"")+(boll?"BB20   ":"")+(levelOverlay?"S/R":"");
-        TextView legend=text(legends,11,MUTED);if(!legends.trim().isEmpty())put(panel,legend);
+        String legends=(emaOverlay?"EMA20   EMA50   ":"")+(boll?"BB20   ":"")+(levelOverlay?"S / R":"");
+        TextView legend=text(legends,11,MUTED);if(!legends.trim().isEmpty()){
+            android.text.SpannableString colors=new android.text.SpannableString(legends);
+            String[] tags={"EMA20","EMA50","BB20","S / R"};int[] hues={CandleChart.EMA20,CandleChart.EMA50,CandleChart.BB,GOLD};
+            for(int j=0;j<tags.length;j++){int at=legends.indexOf(tags[j]);if(at>=0)colors.setSpan(new android.text.style.ForegroundColorSpan(hues[j]),at,at+tags[j].length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}
+            legend.setText(colors);put(panel,legend);
+        }
         int heightDp=getResources().getConfiguration().screenHeightDp,widthDp=getResources().getConfiguration().screenWidthDp;
-        int target=chartFull?Math.max(225,heightDp-(widthDp>heightDp?180:270)):Math.max(320,Math.min(440,Math.round(heightDp*.49f)));
+        int rootDp=root.getHeight()>0?Math.round(root.getHeight()/getResources().getDisplayMetrics().density):heightDp;
+        int target=chartFull?Math.max(190,rootDp-322):Math.max(300,Math.min(350,Math.round(heightDp*.47f)));
         chartView=new CandleChart(this,r,INK,MUTED,LINE,GREEN,RED,GOLD,PANEL,emaOverlay,boll,levelOverlay,chartSub,chartState,target,index->{
             int i=ChartMath.clamp(index,0,r.candles.length-1);Indicators.Candle k=r.candles[i];double[] v={k.open,k.high,k.low,k.close};
             for(int j=0;j<4;j++){ohlc[j].setText(keys[j]+"  "+ChartMath.shortPrice(v[j]));ohlc[j].setTextColor(j==3?(k.close>=k.open?GREEN:RED):INK);}
@@ -309,7 +315,21 @@ public class MainActivity extends Activity {
         Indicators.Candle k=r.candles[index];double[] v={k.open,k.high,k.low,k.close};for(int j=0;j<4;j++){ohlc[j].setText(keys[j]+"  "+ChartMath.shortPrice(v[j]));ohlc[j].setTextColor(j==3?(k.close>=k.open?GREEN:RED):INK);}
         selectedTime.setText((index==r.candles.length-1?"آخرین کندل بسته: ":"کندل انتخابی: ")+time(k.time)+" | USDT");
         chartControls(panel,new String[]{"＋ زوم","− زوم","بازنشانی"},null,i->{if(chartView!=null){if(i==0)chartView.zoom(1.35f);else if(i==1)chartView.zoom(.74f);else chartView.resetView();}});
-        put(panel,text("لمس: قیمت‌های کندل | کشیدن افقی: تاریخچه | دو انگشت: زوم",11,MUTED));
+        if(!chartFull)put(panel,text("لمس: قیمت‌های کندل | کشیدن افقی: تاریخچه | دو انگشت: زوم",11,MUTED));
+        if(chartFull){
+            final CandleChart displayed=chartView;
+            displayed.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener(){
+                @Override public void onGlobalLayout(){
+                    if(displayed.getViewTreeObserver().isAlive())displayed.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                    if(!chartFull||chartView!=displayed||scroll.getHeight()<=0)return;
+                    int overhead=body.getMeasuredHeight()-displayed.getMeasuredHeight();
+                    int available=Math.max(dp(180),scroll.getHeight()-overhead-dp(2));
+                    if(Math.abs(available-displayed.getMeasuredHeight())>dp(3)){
+                        ViewGroup.LayoutParams lp=displayed.getLayoutParams();lp.height=available;displayed.setLayoutParams(lp);
+                    }
+                }
+            });
+        }
     }
     void compareFrames(){
         if(comparing)return;comparing=true;frameErrors.clear();final long request=++compareRequest;final String symbol=selectedSymbol;render();
