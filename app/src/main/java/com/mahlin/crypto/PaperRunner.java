@@ -37,7 +37,7 @@ public final class PaperRunner extends Service {
         PendingIntent app=PendingIntent.getActivity(this,NOTICE,open,flags);
         PendingIntent halt=PendingIntent.getService(this,NOTICE+1,stop,flags);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-        return b.setSmallIcon(R.drawable.mahlin_icon).setContentTitle("MAHLIN • ربات دمو").setContentText(status)
+        return b.setSmallIcon(R.drawable.mahlin_notification).setContentTitle("MAHLIN • ربات دمو").setContentText(status)
             .setStyle(new Notification.BigTextStyle().bigText(status)).setContentIntent(app).setOngoing(true)
             .setOnlyAlertOnce(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"توقف ورود خودکار",halt).build();
     }

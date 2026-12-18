@@ -47,6 +47,22 @@ public class MobileLayoutTest {
         v.draw(new Canvas(bm));try(FileOutputStream file=new FileOutputStream(new File(dir,name+".png"))){assertTrue(bm.compress(Bitmap.CompressFormat.PNG,100,file));}
         bm.recycle();
     }
+    @Test public void launcherIconIsAdaptiveAndHasStablePackage() throws Exception {
+        android.content.Context context=org.robolectric.RuntimeEnvironment.getApplication();
+        assertEquals("com.mahlin.crypto.release",context.getPackageName());
+        android.content.pm.ApplicationInfo app=context.getApplicationInfo();
+        assertEquals("MAHLIN Crypto AI",app.loadLabel(context.getPackageManager()).toString());
+        assertEquals(R.mipmap.ic_launcher,app.icon);
+        android.graphics.drawable.Drawable icon=context.getDrawable(R.mipmap.ic_launcher);
+        assertTrue(icon instanceof android.graphics.drawable.AdaptiveIconDrawable);
+        Bitmap bm=Bitmap.createBitmap(216,216,Bitmap.Config.ARGB_8888);
+        icon.setBounds(0,0,216,216);icon.draw(new Canvas(bm));
+        File dir=new File("build/visual-check");assertTrue(dir.exists()||dir.mkdirs());
+        try(FileOutputStream file=new FileOutputStream(new File(dir,"launcher-icon.png"))){
+            assertTrue(bm.compress(Bitmap.CompressFormat.PNG,100,file));
+        }
+        bm.recycle();
+    }
     @Test public void narrowMenuLabelsDoNotClip() throws Exception {
         try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
             TestActivity a=c.get();

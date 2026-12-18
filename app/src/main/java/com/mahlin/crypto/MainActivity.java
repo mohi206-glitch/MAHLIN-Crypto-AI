@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         brand=horizontal();brand.setGravity(Gravity.CENTER_VERTICAL);
         title=text("MAHLIN",25,INK);title.setTypeface(null,Typeface.BOLD);
         brand.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=text("پایش بازار  •  ۲.۵",12,GOLD);brand.addView(version);root.addView(brand);
+        TextView version=text("پایش بازار  •  "+getString(R.string.mahlin_version_name),12,GOLD);brand.addView(version);root.addView(brand);
         status=text("در حال اتصال...",12,MUTED);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(bg(SOFT,10));root.addView(status);
         nav=horizontal();nav.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);nav.setBackground(bg(PANEL,14));nav.setPadding(dp(2),dp(3),dp(2),dp(3));makeNav();
         scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);

@@ -1,4 +1,4 @@
-# MAHLIN Crypto AI 2.5
+# MAHLIN Crypto AI 2.6
 Independent Persian-first Android public-market monitoring app (Java / SDK 34 / minSdk 24). Public market data only: no exchange accounts, API keys, deposits or real orders. Local paper trading only.
 - Binance active USDT spot markets: rolling 24-hour price change and quote volume, data receipt and ticker interval timestamps, cached last successful snapshot, optional volume filter, search and incremental pagination, editable 15-symbol watchlist. A ticker interval close time is not a last-trade timestamp.
 - Closed-candle OHLC chart, time/price axes, volume, pan, pinch zoom and tap details. EMA20/50, RSI14, MACD12/26/9, Bollinger20±2 population SD, Wilder ATR14, prior-20-bar high/low, drawdown from recent high and reasoned weakness score. Four independently evaluated timeframes; no machine-learning or probability forecast. Uses up to 250 closed candles; EMA first-sample initialization, RSI/ATR Wilder initialization. Insufficient, stale and gapped history rejected.
@@ -29,3 +29,9 @@ Independent implementation inspired by publicly described trading-management con
 - Descriptive recent 90-day report limited to latest 200 exit records, including partial exits; counts, win-rate, net, fees, profit factor, symbol/direction/source breakdown. No causal inference.
 - Small historical replay of currently loaded closed bars: next bar open after indicator calculation on past bars, one position at a time, fixed 100 USDT margin cap, 0.5% simulated equity risk, fee/slippage, conservative stop-first ambiguous OHLC path, fixed vs managed comparison. No 4h confirmation, funding, order book, actual exchange liquidity, or out-of-sample validation; sampled end-of-bar drawdown, limited sample; no claim of improved returns. No live news, proprietary signals or unsupported token data.
 - References: https://www.fidelity.com/bin-public/060_www_fidelity_com/documents/learning-center/Idenitfying-Chart-Patterns.pdf
+
+## 2.6 identity and launcher branding
+- Original mint-and-gold M / candlestick mark on deep teal, adaptive launcher and round icon, Android 13 monochrome asset and legacy vector, separate transparent white notification glyph.
+- Official APKs must keep applicationId com.mahlin.crypto.release and the SHA-256 certificate pinned in release-cert.sha256, and raise versionCode for each new release (2.6 = 8; 2.5 = 7; 2.4 = 6; 2.3 = 5). App label is stable; displayed version and CI filenames are derived from Gradle versionName. No ledger or settings schema changes in 2.6.
+- CI verifies identity/version from the compiled APK and refuses certificate mismatches. If private release secrets are unavailable, it uploads only unsigned signing input, not an installable QA APK. Sign the aligned artifact with the original protected key, then verify the pinned certificate before distributing. Never create a replacement signing key for an update. If the private key is lost, the existing signature cannot be reproduced.
+- Android supports an in-place update when the package, certificate and version code are compatible: https://developer.android.com/google/play/app-updates.
