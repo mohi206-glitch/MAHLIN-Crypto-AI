@@ -1,2 +1,9 @@
-# MAHLIN Crypto AI — prototype 0.1
-Android Studio project, Java, native Android views. Source files live in the app module. GitHub Actions builds a debug APK on main and uploads MAHLIN-APK. Open project, install SDK 34, use JDK 17 and Gradle 8.7, sync and build APK. No API keys. Internet required. Binance public endpoints only; active USDT spot markets, seven-asset watchlist, manual refresh and 24h gain/loss rankings. No fabricated data. Tabdeal integration, technical indicators, background alerts, bilingual UI and portfolio risk analysis are NOT implemented. Not compiled or live-tested in this environment. No Gradle wrapper included. No trading functions.
+# MAHLIN Crypto AI 2.0
+Native Android / Java. Android SDK 34, JDK 17, Gradle 8.7. Public market data only; no account keys or trades.
+- Binance active USDT spot markets: 24h gain/loss, liquidity via quote volume, searchable symbols, seven-coin watchlist.
+- Binance closed-candle RSI 14, EMA 20/50, MACD 12/26/9, 20-bar historical support/resistance and relative volume on 15m, 1h, 4h, daily. Rule count 0-7 is not a forecast or a probability.
+- Tabdeal documented public exchangeInfo/trades: IRT and USDT market discovery and one-symbol latest trade on demand. No Tabdeal historical candle or full 24h ranking endpoint in the official spot docs. Binance data is labeled separately.
+- Opt-in JobScheduler alerts, roughly 15 minutes or more depending on Android scheduling, max one notification per coin per four hours. Foreground watch/market refresh every minute when enabled. No guaranteed delivery.
+- APK is a debug build; different CI signing key may require uninstall of the previous debug version. Never disable Play Protect.
+Sources: https://docs.tabdeal.org/ and https://developers.binance.com/en/docs/products/spot/rest-api
+Unit tests: gradle testDebugUnitTest. Build: gradle assembleDebug.
