@@ -103,15 +103,14 @@ public class MainActivity extends Activity {
         navItem("market","بازار",page.equals("market")||(page.equals("detail")&&detailBack.equals("market")),()->go("market"));
         navItem("tab","تبدیل",page.equals("tab"),()->go("tab"));navItem("alerts","هشدارها",page.equals("alerts"),()->go("alerts"));
     }
-    void horizontalControls(LinearLayout parent,String[] labels,boolean[] active,java.util.function.IntConsumer click){
-        HorizontalScrollView h=new HorizontalScrollView(this);h.setHorizontalScrollBarEnabled(false);h.setFillViewport(true);
+    void chartControls(LinearLayout parent,String[] labels,boolean[] active,java.util.function.IntConsumer click){
         LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
         for(int i=0;i<labels.length;i++){
-            final int k=i;Button b=btn(labels[i],()->click.accept(k));b.setTextSize(12);b.setMinimumHeight(dp(40));b.setMinHeight(dp(40));b.setSingleLine(true);
+            final int k=i;Button b=btn(labels[i],()->click.accept(k));b.setTextSize(12);b.setMinimumHeight(dp(38));b.setMinHeight(dp(38));b.setPadding(dp(4),dp(5),dp(4),dp(5));
             if(active!=null&&i<active.length&&active[i]){b.setBackground(bg(ACTIVE,9));b.setTextColor(0xffffffff);}
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(b,lp);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(b,lp);
         }
-        h.addView(row,new HorizontalScrollView.LayoutParams(-2,-2));put(parent,h);
+        put(parent,row);
     }
     void go(String p){chartFull=false;if(page.equals("detail")&&!p.equals("detail")){detailRequest++;compareRequest++;comparing=false;if(compareTask!=null)compareTask.cancel(true);if(detailTask!=null)detailTask.cancel(true);}page=p;scroll.scrollTo(0,0);makeNav();render();if(p.equals("tab")&&localMarkets==null&&!tabLoading)refreshTab();else if((p.equals("market")||p.equals("watch"))&&(snapshot==null||!snapshot.fresh(System.currentTimeMillis()))&&!binanceLoading)refreshBinance();}
     void render(){
@@ -222,8 +221,11 @@ public class MainActivity extends Activity {
     }
     void showDetail(){
         LinearLayout head=horizontal();head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name=text(selected+" / USDT",23,INK);name.setTypeface(null,Typeface.BOLD);head.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-        Button back=btn(chartFull?"کوچک‌کردن":"بازگشت",()->{if(chartFull){chartFull=false;scroll.scrollTo(0,0);render();}else go(detailBack);});head.addView(back,new LinearLayout.LayoutParams(-2,-2));put(body,head);
+        TextView name=text(selected+" / USDT",20,INK);name.setTypeface(null,Typeface.BOLD);head.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        if(!chartFull&&detailTab.equals("chart")&&detail!=null){
+            Button expand=btn("تمام‌صفحه",()->{chartFull=true;scroll.scrollTo(0,0);render();});expand.setTextSize(12);LinearLayout.LayoutParams ex=new LinearLayout.LayoutParams(-2,-2);ex.rightMargin=dp(4);head.addView(expand,ex);
+        }
+        Button back=btn(chartFull?"خروج از تمام‌صفحه":"بازگشت",()->{if(chartFull){chartFull=false;scroll.scrollTo(0,0);render();}else go(detailBack);});head.addView(back,new LinearLayout.LayoutParams(-2,-2));put(body,head);
         if(!chartFull){
             note("بایننس • کندل‌های بسته‌شده");
             LinearLayout tabs=horizontal();option(tabs,"نمودار",detailTab.equals("chart"),()->{detailTab="chart";scroll.scrollTo(0,0);render();});
@@ -290,17 +292,14 @@ public class MainActivity extends Activity {
         final TextView[] ohlc=new TextView[4];String[] keys={"O","H","L","C"};
         for(int j=0;j<2;j++){LinearLayout row=horizontal();
             for(int i=j*2;i<j*2+2;i++){TextView t=text("",12,INK);t.setPadding(dp(3),dp(2),dp(3),dp(2));row.addView(t,new LinearLayout.LayoutParams(0,-2,1));ohlc[i]=t;}put(panel,row);}
-        horizontalControls(panel,new String[]{"EMA 20/50","BB 20","حمایت/مقاومت",chartFull?"− اندازه":"تمام‌صفحه"},new boolean[]{emaOverlay,boll,levelOverlay,false},i->{
-            if(i==0)emaOverlay=!emaOverlay;else if(i==1)boll=!boll;else if(i==2)levelOverlay=!levelOverlay;else {chartFull=!chartFull;scroll.scrollTo(0,0);}render();
+        chartControls(panel,new String[]{"EMA 20/50","BB 20","حمایت / مقاومت"},new boolean[]{emaOverlay,boll,levelOverlay},i->{
+            if(i==0)emaOverlay=!emaOverlay;else if(i==1)boll=!boll;else levelOverlay=!levelOverlay;render();
         });
-        String[] subs={"Volume","RSI","MACD"};horizontalControls(panel,new String[]{"حجم","RSI","MACD","＋","−","بازنشانی"},new boolean[]{chartSub.equals("Volume"),chartSub.equals("RSI"),chartSub.equals("MACD"),false,false,false},i->{
-            if(i<3){chartSub=subs[i];render();}else if(chartView!=null){if(i==3)chartView.zoom(1.35f);else if(i==4)chartView.zoom(.74f);else chartView.resetView();}
-        });
-        LinearLayout legend=horizontal();if(emaOverlay){legend.addView(text("EMA20",11,CandleChart.EMA20));TextView e=text("  EMA50",11,CandleChart.EMA50);legend.addView(e);}
-        if(boll)legend.addView(text("  BB20",11,CandleChart.BB));
-        if(levelOverlay)legend.addView(text("  S/R",11,GOLD));put(panel,legend);
+        String[] subs={"Volume","RSI","MACD"};chartControls(panel,new String[]{"حجم","RSI","MACD"},new boolean[]{chartSub.equals("Volume"),chartSub.equals("RSI"),chartSub.equals("MACD")},i->{chartSub=subs[i];render();});
+        String legends=(emaOverlay?"EMA20   EMA50   ":"")+(boll?"BB20   ":"")+(levelOverlay?"S/R":"");
+        TextView legend=text(legends,11,MUTED);if(!legends.trim().isEmpty())put(panel,legend);
         int heightDp=getResources().getConfiguration().screenHeightDp,widthDp=getResources().getConfiguration().screenWidthDp;
-        int target=chartFull?Math.max(235,heightDp-(widthDp>heightDp?178:220)):Math.max(320,Math.min(440,Math.round(heightDp*.49f)));
+        int target=chartFull?Math.max(225,heightDp-(widthDp>heightDp?180:270)):Math.max(320,Math.min(440,Math.round(heightDp*.49f)));
         chartView=new CandleChart(this,r,INK,MUTED,LINE,GREEN,RED,GOLD,PANEL,emaOverlay,boll,levelOverlay,chartSub,chartState,target,index->{
             int i=ChartMath.clamp(index,0,r.candles.length-1);Indicators.Candle k=r.candles[i];double[] v={k.open,k.high,k.low,k.close};
             for(int j=0;j<4;j++){ohlc[j].setText(keys[j]+"  "+ChartMath.shortPrice(v[j]));ohlc[j].setTextColor(j==3?(k.close>=k.open?GREEN:RED):INK);}
@@ -309,6 +308,7 @@ public class MainActivity extends Activity {
         int index=chartState.chosen>=0&&chartState.chosen<r.candles.length?chartState.chosen:r.candles.length-1;
         Indicators.Candle k=r.candles[index];double[] v={k.open,k.high,k.low,k.close};for(int j=0;j<4;j++){ohlc[j].setText(keys[j]+"  "+ChartMath.shortPrice(v[j]));ohlc[j].setTextColor(j==3?(k.close>=k.open?GREEN:RED):INK);}
         selectedTime.setText((index==r.candles.length-1?"آخرین کندل بسته: ":"کندل انتخابی: ")+time(k.time)+" | USDT");
+        chartControls(panel,new String[]{"＋ زوم","− زوم","بازنشانی"},null,i->{if(chartView!=null){if(i==0)chartView.zoom(1.35f);else if(i==1)chartView.zoom(.74f);else chartView.resetView();}});
         put(panel,text("لمس: قیمت‌های کندل | کشیدن افقی: تاریخچه | دو انگشت: زوم",11,MUTED));
     }
     void compareFrames(){
