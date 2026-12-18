@@ -42,4 +42,61 @@ public class PaperTradingTest {
             assertEquals(10000,a.cash,0);assertTrue(a.open.isEmpty());
         }
     }
+    @Test public void riskSizingIncludesCostsAndNeverExceedsBudget(){
+        PaperLedger.Account a=new PaperLedger.Account();PaperSignal.Plan p=plan(false,PaperSignal.FUTURES);
+        PaperMarket.Price q=q(p.market,100,NOW);
+        double margin=PaperLedger.sizedMargin(a,p,q,1000,.25,false,NOW);
+        assertTrue(margin<1000&&margin>=10);
+        PaperLedger.Position pos=PaperLedger.open(a,p,q,1000,.25,"MANUAL",true,NOW);
+        assertEquals(margin,pos.margin,0);assertTrue(pos.risk()<=25.0);
+        assertEquals(pos.risk(),margin*PaperLedger.riskPerMargin(p,q),1e-8);
+        assertTrue(PaperLedger.netRewardRatio(p,q)>1);
+    }
+    @Test public void managedLongPartialBreakEvenThenTrailNeverLoosens(){
+        PaperLedger.Account a=new PaperLedger.Account();PaperSignal.Plan p=plan(true,PaperSignal.SPOT);
+        PaperLedger.Position pos=PaperLedger.open(a,p,q(p.market,100,NOW),100,"MANUAL",NOW);
+        double origQty=pos.qty,origStop=pos.stop,origFee=pos.openFee;
+        assertEquals(1,PaperLedger.mark(a,q(p.market,pos.firstTarget+.01,NOW+1000),NOW+1000));
+        assertEquals(origQty/2,pos.qty,1e-9);assertEquals(origFee/2,pos.openFee,1e-9);
+        assertTrue(pos.firstTaken&&pos.stop>origStop);assertTrue(a.history.get(0).partial);
+        assertEquals(10000+a.history.get(0).pnl,a.realized()+10000,1e-8);
+        assertTrue(Math.abs(pos.netAt(pos.breakEven()))<1e-8);
+        double better=pos.target-.05;PaperLedger.mark(a,q(p.market,better,NOW+2000),NOW+2000);
+        double stop=pos.stop;assertTrue(stop>=pos.breakEven());
+        PaperLedger.mark(a,q(p.market,(better+stop)/2,NOW+3000),NOW+3000);assertEquals(stop,pos.stop,0);
+        assertEquals(1,PaperLedger.mark(a,q(p.market,stop-.01,NOW+4000),NOW+4000));
+        assertTrue(a.open.isEmpty());assertEquals(2,a.history.size());
+        assertEquals(10000+a.history.get(0).pnl+a.history.get(1).pnl,a.cash,1e-8);
+    }
+    @Test public void managedShortPartialAndBreakEvenAreSymmetric(){
+        PaperLedger.Account a=new PaperLedger.Account();PaperSignal.Plan p=plan(false,PaperSignal.FUTURES);
+        PaperLedger.Position pos=PaperLedger.open(a,p,q(p.market,100,NOW),100,"AUTO",NOW);
+        double original=pos.stop;
+        assertEquals(1,PaperLedger.mark(a,q(p.market,pos.firstTarget-.01,NOW+1000),NOW+1000));
+        assertTrue(pos.firstTaken&&pos.stop<original);assertEquals(0,pos.netAt(pos.breakEven()),1e-8);
+        double stop=pos.stop;PaperLedger.mark(a,q(p.market,(pos.firstTarget+stop)/2,NOW+2000),NOW+2000);assertTrue(pos.stop<=stop);
+        PaperLedger.mark(a,q(p.market,pos.stop+.01,NOW+3000),NOW+3000);assertTrue(a.open.isEmpty());
+        assertEquals(10000+a.history.get(0).pnl+a.history.get(1).pnl,a.cash,1e-8);
+    }
+    @Test public void dailyBudgetPausesAutoAndRollsAtUtcMidnight(){
+        PaperLedger.Account a=new PaperLedger.Account();PaperLedger.rollDay(a,NOW);
+        assertEquals(200,PaperLedger.dailyLimit(a),1e-8);
+        a.dayLoss=200;assertFalse(PaperLedger.autoBlock(a,NOW).isEmpty());
+        PaperSignal.Plan p=plan(true,PaperSignal.SPOT);
+        try{PaperLedger.open(a,p,q(p.market,100,NOW),100,.5,"AUTO",true,NOW);fail();}catch(IllegalArgumentException expected){}
+        assertEquals(10000,a.cash,0);
+        PaperLedger.rollDay(a,NOW+PaperLedger.DAY);assertEquals(0,a.dayLoss,0);assertTrue(PaperLedger.autoBlock(a,NOW+PaperLedger.DAY).isEmpty());
+    }
+    @Test public void higherTimeframeFailsClosedAndReportUsesNetPartialExits(){
+        PaperSignal.Plan p=plan(true,PaperSignal.SPOT);
+        assertTrue(PaperSignal.confirmed(p,indicators(true),NOW));
+        assertFalse(PaperSignal.confirmed(p,indicators(false),NOW));
+        assertFalse(PaperSignal.confirmed(p,indicators(true),NOW+5*3600000L));
+        PaperLedger.Account a=new PaperLedger.Account();PaperLedger.Position pos=PaperLedger.open(a,p,q(p.market,100,NOW),100,"MANUAL",NOW);
+        PaperLedger.closeFraction(a,pos.id,q(p.market,101,NOW+1000),.5,"test partial",NOW+1000);
+        PaperLedger.close(a,pos.id,q(p.market,99,NOW+2000),"test rest",NOW+2000);
+        PaperReport.Report r=PaperReport.analyze(a,NOW+3000);
+        assertEquals(2,r.all.count);assertEquals(1,r.all.wins);assertEquals(1,r.all.losses);
+        assertEquals(a.cash-10000,r.all.net,1e-8);assertEquals(2,r.manual.count);assertEquals(0,r.auto.count);
+    }
 }

@@ -89,6 +89,7 @@ public class MobileLayoutTest {
             PaperSignal.Plan actual=a.displayPlan(a.detail);assertEquals(PaperStore.load(a).open.get(0).entry,actual.entry,0);assertTrue(actual.eligible());screenshot(a.root,"demo-position-chart-360");
             PaperStore.transact(a,ledger->PaperLedger.close(ledger,ledger.open.get(0).id,q,"test",now));
             assertEquals(1,PaperStore.load(a).history.size());
+            a.page="demo";a.demoTab="history";a.chartFull=false;a.render();layout(a,360,720);screenshot(a.root,"demo-report-360");
         }
     }
     @Test public void robotStopActionDisablesNewEntries() {
@@ -100,5 +101,16 @@ public class MobileLayoutTest {
             service.onStartCommand(new android.content.Intent(context,PaperRunner.class).setAction("com.mahlin.crypto.STOP_PAPER"),0,1);
             assertFalse(PaperStore.load(context).auto);
         }finally{controller.destroy();}
+    }
+    @Test public void upgradeDisarmsOldAutoWithoutDeletingLedger() throws Exception {
+        android.content.Context context=org.robolectric.RuntimeEnvironment.getApplication();
+        PaperLedger.Account old=new PaperLedger.Account();old.auto=true;old.autoUntil=Long.MAX_VALUE;
+        long now=System.currentTimeMillis();Indicators.Result r=PaperTradingTest.indicators(true);r.time=now-1000;
+        PaperSignal.Plan p=PaperSignal.evaluate("BTCUSDT",PaperSignal.SPOT,"1h",r);
+        PaperLedger.open(old,p,new PaperMarket.Price(p.symbol,p.market,100,now),100,"MANUAL",false,now);
+        java.io.File file=new java.io.File(context.getFilesDir(),"demo-ledger-v1.json");
+        try(java.io.FileOutputStream stream=new java.io.FileOutputStream(file)){stream.write(new com.google.gson.Gson().toJson(old).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        PaperLedger.Account upgraded=PaperStore.load(context);
+        assertFalse(upgraded.auto);assertEquals(1,upgraded.riskRulesVersion);assertEquals(1,upgraded.open.size());assertEquals(old.cash,upgraded.cash,0);
     }
 }

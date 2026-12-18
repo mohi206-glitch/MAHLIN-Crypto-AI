@@ -22,7 +22,10 @@ public class MainActivity extends Activity {
     LinearLayout brand; CandleChart chartView;
     String demoMarket=PaperSignal.SPOT,demoTab="opportunities",demoSymbol="BTC";
     int robotHours=8;
-    double demoMargin=100;boolean demoBusy=false,demoScanning=false,demoCycling=false;
+    double demoMargin=100,demoRisk=.5;
+    boolean demoManaged=false,robotManaged=false,robotConfirm=false;
+    PaperBacktest.Result backFixed,backManaged;String backKey="",backError="";boolean backRunning=false;TextView candleCountdown;String displayedPosition="";
+    boolean demoBusy=false,demoScanning=false,demoCycling=false;
     final LinkedHashMap<String,PaperSignal.Plan> demoPlans=new LinkedHashMap<>();
     final HashMap<String,PaperMarket.Price> demoPrices=new HashMap<>();
     String demoError="";long demoScanRequest=0;
@@ -40,6 +43,17 @@ public class MainActivity extends Activity {
         }
         handler.postDelayed(this,30000);
     }};
+    final Runnable chartClock=new Runnable(){public void run(){
+        if(foreground&&page.equals("detail")&&candleCountdown!=null&&detail!=null)candleCountdown.setText(candleTimer(detail));
+        handler.postDelayed(this,1000);
+    }};
+    String candleTimer(Indicators.Result r){
+        long ms=r.time+PaperSignal.period(frame)-System.currentTimeMillis();
+        if(ms<=0)return "کندل بعدی احتمالاً بسته شده؛ تازه‌سازی";
+        if(ms>PaperSignal.period(frame))return "زمان دستگاه و کندل هماهنگ نیست";
+        long sec=(ms+999)/1000;
+        return String.format(Locale.US,"تا بسته‌شدن کندل بعدی (تخمینی): %02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);
+    }
     final LinkedHashMap<String,Indicators.Result> frameResults=new LinkedHashMap<>();
     final HashMap<String,String> frameErrors=new HashMap<>();
     Future<?> compareTask;boolean comparing;long compareRequest;
@@ -67,9 +81,9 @@ public class MainActivity extends Activity {
     }};
     @Override public void onCreate(Bundle b){
         palette();setTheme(dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
-        super.onCreate(b);if(b!=null){
+        super.onCreate(b);demoRisk=WatchSettings.prefs(this).getFloat("demoRisk",.5f);demoManaged=WatchSettings.prefs(this).getBoolean("demoManaged",false);robotManaged=WatchSettings.prefs(this).getBoolean("robotManaged",false);robotConfirm=WatchSettings.prefs(this).getBoolean("robotConfirm",false);if(b!=null){
             page=b.getString("page","watch");selected=b.getString("selected","BTC");selectedSymbol=b.getString("symbol","BTCUSDT");frame=b.getString("frame","1h");detailBack=b.getString("back","watch");
-            detailTab=b.getString("detailTab","chart");detailFuture=b.getBoolean("detailFuture");demoMarket=b.getString("demoMarket",PaperSignal.SPOT);demoTab=b.getString("demoTab","opportunities");demoSymbol=b.getString("demoSymbol","BTC");demoMargin=b.getDouble("demoMargin",100);robotHours=b.getInt("robotHours",8);chartFull=b.getBoolean("chartFull");chartSub=b.getString("chartSub","Volume");boll=b.getBoolean("boll");emaOverlay=b.getBoolean("ema",true);levelOverlay=b.getBoolean("levels",true);
+            detailTab=b.getString("detailTab","chart");detailFuture=b.getBoolean("detailFuture");demoMarket=b.getString("demoMarket",PaperSignal.SPOT);demoTab=b.getString("demoTab","opportunities");demoSymbol=b.getString("demoSymbol","BTC");demoMargin=b.getDouble("demoMargin",100);robotHours=b.getInt("robotHours",8);demoRisk=b.getDouble("demoRisk",demoRisk);demoManaged=b.getBoolean("demoManaged",demoManaged);robotManaged=b.getBoolean("robotManaged",robotManaged);robotConfirm=b.getBoolean("robotConfirm",robotConfirm);chartFull=b.getBoolean("chartFull");chartSub=b.getString("chartSub","Volume");boll=b.getBoolean("boll");emaOverlay=b.getBoolean("ema",true);levelOverlay=b.getBoolean("levels",true);
             query=b.getString("query","");sort=b.getString("sort","volume");tabQuery=b.getString("tabQuery","");tabQuoteMode=b.getInt("tabQuoteMode");
             chartState.visible=b.getInt("visible");chartState.end=b.getInt("end");chartState.chosen=b.getInt("chosen",-1);
         }getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
@@ -80,13 +94,13 @@ public class MainActivity extends Activity {
         brand=horizontal();brand.setGravity(Gravity.CENTER_VERTICAL);
         title=text("MAHLIN",25,INK);title.setTypeface(null,Typeface.BOLD);
         brand.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=text("پایش بازار  •  ۲.۴",12,GOLD);brand.addView(version);root.addView(brand);
+        TextView version=text("پایش بازار  •  ۲.۵",12,GOLD);brand.addView(version);root.addView(brand);
         status=text("در حال اتصال...",12,MUTED);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(bg(SOFT,10));root.addView(status);
         nav=horizontal();nav.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);nav.setBackground(bg(PANEL,14));nav.setPadding(dp(2),dp(3),dp(2),dp(3));makeNav();
         scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
         body=vertical();body.setPadding(0,dp(8),0,dp(18));scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
-        render();root.requestFocus();if(page.equals("detail"))loadDetail();else if(page.equals("tab"))refreshTab();else if(page.equals("watch")||page.equals("market"))refreshBinance();handler.postDelayed(tick,60000);handler.postDelayed(demoTick,3000);
+        render();root.requestFocus();if(page.equals("detail"))loadDetail();else if(page.equals("tab"))refreshTab();else if(page.equals("watch")||page.equals("market"))refreshBinance();handler.postDelayed(tick,60000);handler.postDelayed(demoTick,3000);handler.postDelayed(chartClock,1000);
     }
     @Override protected void onStart(){super.onStart();foreground=true;updateStatus();if(page.equals("alerts")||page.equals("demo"))render();
         try{PaperLedger.Account a=PaperStore.load(this);if(a.auto||!a.open.isEmpty())PaperJob.schedule(this);if(a.auto&&System.currentTimeMillis()<a.autoUntil&&!PaperRunner.running)PaperRunner.start(this);}catch(Exception ignored){}
@@ -94,7 +108,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){if(page.equals("detail")&&chartFull){chartFull=false;render();return;}if(page.equals("detail"))go(detailBack);else if(!page.equals("watch"))go("watch");else super.onBackPressed();}
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putString("page",page);b.putString("selected",selected);b.putString("symbol",selectedSymbol);b.putString("frame",frame);b.putString("back",detailBack);b.putString("detailTab",detailTab);b.putBoolean("detailFuture",detailFuture);b.putString("demoMarket",demoMarket);b.putString("demoTab",demoTab);b.putString("demoSymbol",demoSymbol);b.putDouble("demoMargin",demoMargin);b.putInt("robotHours",robotHours);b.putBoolean("chartFull",chartFull);b.putString("chartSub",chartSub);b.putBoolean("boll",boll);b.putBoolean("ema",emaOverlay);b.putBoolean("levels",levelOverlay);b.putString("query",query);b.putString("sort",sort);b.putString("tabQuery",tabQuery);b.putInt("tabQuoteMode",tabQuoteMode);b.putInt("visible",chartState.visible);b.putInt("end",chartState.end);b.putInt("chosen",chartState.chosen);
+        super.onSaveInstanceState(b);b.putString("page",page);b.putString("selected",selected);b.putString("symbol",selectedSymbol);b.putString("frame",frame);b.putString("back",detailBack);b.putString("detailTab",detailTab);b.putBoolean("detailFuture",detailFuture);b.putString("demoMarket",demoMarket);b.putString("demoTab",demoTab);b.putString("demoSymbol",demoSymbol);b.putDouble("demoMargin",demoMargin);b.putInt("robotHours",robotHours);b.putDouble("demoRisk",demoRisk);b.putBoolean("demoManaged",demoManaged);b.putBoolean("robotManaged",robotManaged);b.putBoolean("robotConfirm",robotConfirm);b.putBoolean("chartFull",chartFull);b.putString("chartSub",chartSub);b.putBoolean("boll",boll);b.putBoolean("ema",emaOverlay);b.putBoolean("levels",levelOverlay);b.putString("query",query);b.putString("sort",sort);b.putString("tabQuery",tabQuery);b.putInt("tabQuoteMode",tabQuoteMode);b.putInt("visible",chartState.visible);b.putInt("end",chartState.end);b.putInt("chosen",chartState.chosen);
     }
     @Override protected void onStop(){foreground=false;super.onStop();}
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);exec.shutdownNow();super.onDestroy();}
@@ -138,7 +152,7 @@ public class MainActivity extends Activity {
         if(isFinishing()||isDestroyed())return;
         int y=scroll.getScrollY();boolean full=page.equals("detail")&&chartFull;
         boolean detailPage=page.equals("detail");brand.setVisibility(detailPage?View.GONE:View.VISIBLE);status.setVisibility(detailPage||page.equals("demo")||page.equals("tab")?View.GONE:View.VISIBLE);nav.setVisibility(full?View.GONE:View.VISIBLE);
-        root.setPadding(full?dp(3):dp(12),full?dp(2):dp(8),full?dp(3):dp(12),dp(4));body.setPadding(0,dp(4),0,dp(14));chartView=null;
+        root.setPadding(full?dp(3):dp(12),full?dp(2):dp(8),full?dp(3):dp(12),dp(4));body.setPadding(0,dp(4),0,dp(14));chartView=null;candleCountdown=null;
         makeNav();body.removeAllViews();marketSearch=null;marketUpdate=null;marketRefresh=null;marketError=null;
         updateStatus();
         switch(page){case "market": showMarket();break;case "tab":showTab();break;case "demo":showDemo();break;case "detail":showDetail();break;case "alerts":showAlerts();break;default:showWatch();}
@@ -241,6 +255,7 @@ public class MainActivity extends Activity {
         catch(Exception e){handler.post(()->{if(request!=detailRequest||isDestroyed())return;detailError=message(e);detailLoading=false;if(page.equals("detail"))render();});}});
     }
     void showDetail(){
+        displayedPosition=positionFingerprint(chartPosition());
         LinearLayout head=horizontal();head.setGravity(Gravity.CENTER_VERTICAL);
         TextView name=text(selected+" / USDT"+(detailFuture?" • F":" • S"),20,INK);name.setTypeface(null,Typeface.BOLD);head.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         if(!chartFull&&detailTab.equals("chart")&&detail!=null){
@@ -268,6 +283,7 @@ public class MainActivity extends Activity {
             return;
         }
         showPlanCard(r);showRiskCard(r);
+        showBacktest(r);
         heading("اندیکاتورها");
         LinearLayout a=card(body);
         metric(a,"RSI 14",n(r.rsi),r.rsi>=70||r.rsi<=30?GOLD:INK);
@@ -297,6 +313,37 @@ public class MainActivity extends Activity {
         TextView number=text(value,14,color);number.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);number.setTypeface(null,Typeface.BOLD);row.addView(number,new LinearLayout.LayoutParams(0,-2,1.2f));put(parent,row);
         View divider=new View(this);divider.setBackgroundColor(LINE);parent.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
     }
+    String backtestKey(Indicators.Result r){return selectedSymbol+":"+detailFuture+":"+frame+":"+r.time;}
+    void runBacktest(Indicators.Result r){
+        if(backRunning)return;backRunning=true;backError="";backKey=backtestKey(r);backFixed=null;backManaged=null;
+        final String key=backKey,symbol=selectedSymbol,market=detailFuture?PaperSignal.FUTURES:PaperSignal.SPOT,interval=frame;render();
+        exec.execute(()->{
+            try{
+                PaperBacktest.Result fixed=PaperBacktest.simulate(r.candles,symbol,market,interval,false);
+                PaperBacktest.Result managed=PaperBacktest.simulate(r.candles,symbol,market,interval,true);
+                handler.post(()->{if(isDestroyed())return;backRunning=false;if(key.equals(backKey)){backFixed=fixed;backManaged=managed;}if(page.equals("detail"))render();});
+            }catch(Exception e){handler.post(()->{if(isDestroyed())return;backRunning=false;backError="داده کافی یا منظم برای آزمون موجود نیست";if(page.equals("detail"))render();});}
+        });
+    }
+    void backtestCard(PaperBacktest.Result r,String label){
+        LinearLayout c=card(body);put(c,text(label,15,INK));
+        metric(c,"ورود / فرصت ردشده",r.entries+" / "+r.rejected,INK);
+        metric(c,"ارزش نهایی - ۱۰٬۰۰۰",n(r.net)+" USDT",r.net>=0?GREEN:RED);
+        metric(c,"افت بیشینه نمونه‌ای",n(r.drawdown)+"٪",RED);
+        metric(c,"تعداد خروج‌ها",String.valueOf(r.exits),MUTED);
+    }
+    void showBacktest(Indicators.Result r){
+        heading("آزمون تاریخی مقایسه‌ای");
+        Button run=btn(backRunning?"در حال آزمون…":"مقایسه حد ثابت با خروج پله‌ای",()->runBacktest(r));run.setEnabled(!backRunning);put(body,run);
+        note("با کندل‌های بسته موجود ("+r.candles.length+" عدد)، بدون دیدن آینده؛ یک پوزیشن، سقف ۱۰۰ تتر و ریسک ۰٫۵٪. در کندل مبهم، ابتدا حد ضرر بررسی می‌شود.");
+        if(backtestKey(r).equals(backKey)){
+            if(!backError.isEmpty())note(backError);
+            if(backFixed!=null&&backManaged!=null){
+                backtestCard(backFixed,"حد ضرر و هدف ثابت");backtestCard(backManaged,"خروج ۵۰٪ + حد ضرر متحرک");
+                note("آزمون کوتاه و فرضی؛ بدون فیلتر ۴ساعته، تأمین مالی و دفتر سفارش. افت فقط از نمونه‌های پایان کندل است. نتیجه اثبات برتری آینده نیست.");
+            }
+        }
+    }
     void showRiskCard(Indicators.Result r){
         LinearLayout c=card(body);String risk=r.risk>=5?"نشانه‌های متعدد":r.risk>=3?"چند نشانه":"نشانه‌های محدود";
         put(c,text("ضعف روند  "+r.risk+" از ۷  •  "+risk,17,r.risk>=5?RED:r.risk>=3?GOLD:INK));
@@ -304,12 +351,17 @@ public class MainActivity extends Activity {
         if(!r.reasons.isEmpty())put(c,text(r.reasons,13,INK));
         put(c,text("امتیاز قواعد تکنیکال؛ احتمال ریزش نیست.",12,MUTED));
     }
+    String candleShape(Indicators.Result r,int i){
+        CandlePatterns.Shape shape=CandlePatterns.detect(r.candles,i);
+        return shape.label+" | "+shape.context+" • بدنه "+n(shape.body*100)+"٪";
+    }
     void showChartPanel(Indicators.Result r){
         LinearLayout panel=vertical();panel.setBackground(bg(PANEL,12));panel.setPadding(dp(6),dp(5),dp(6),dp(5));put(body,panel);
         LinearLayout summary=horizontal();summary.setGravity(Gravity.CENTER_VERTICAL);
         TextView value=text(val(r.close),chartFull?18:22,INK);value.setTypeface(null,Typeface.BOLD);summary.addView(value,new LinearLayout.LayoutParams(0,-2,1));
         TextView move=text(p(r.change),13,r.change>=0?GREEN:RED);summary.addView(move,new LinearLayout.LayoutParams(-2,-2));if(!chartFull)put(panel,summary);
         TextView selectedTime=text("آخرین کندل بسته: "+time(r.time)+"  |  USDT",11,MUTED);put(panel,selectedTime);
+        final TextView patternText=text("",12,MUTED);put(panel,patternText);
         final TextView[] ohlc=new TextView[4];String[] keys={"O","H","L","C"};
         for(int j=0;j<2;j++){LinearLayout row=horizontal();
             for(int i=j*2;i<j*2+2;i++){TextView t=text("",12,INK);t.setPadding(dp(3),dp(2),dp(3),dp(2));row.addView(t,new LinearLayout.LayoutParams(0,-2,1));ohlc[i]=t;}put(panel,row);}
@@ -318,7 +370,7 @@ public class MainActivity extends Activity {
         });
         String[] subs={"Volume","RSI","MACD"};chartControls(panel,new String[]{"حجم","RSI","MACD"},new boolean[]{chartSub.equals("Volume"),chartSub.equals("RSI"),chartSub.equals("MACD")},i->{chartSub=subs[i];render();});
         PaperSignal.Plan chartPlan=displayPlan(r);
-        String legends=(emaOverlay?"EMA20   EMA50   ":"")+(boll?"BB20   ":"")+(levelOverlay?"S / R   ":"")+(planOverlay&&chartPlan.eligible()?"E / SL / TP":"");
+        String legends=(emaOverlay?"EMA20   EMA50   ":"")+(boll?"BB20   ":"")+(levelOverlay?"S / R   ":"")+(planOverlay&&chartPlan.drawable()?"E / SL / TP1 / TP2":"");
         TextView legend=text(legends,11,MUTED);if(!legends.trim().isEmpty()){
             android.text.SpannableString colors=new android.text.SpannableString(legends);
             String[] tags={"EMA20","EMA50","BB20","S / R"};int[] hues={CandleChart.EMA20,CandleChart.EMA50,CandleChart.BB,GOLD};
@@ -328,14 +380,17 @@ public class MainActivity extends Activity {
         int heightDp=getResources().getConfiguration().screenHeightDp,widthDp=getResources().getConfiguration().screenWidthDp;
         int rootDp=root.getHeight()>0?Math.round(root.getHeight()/getResources().getDisplayMetrics().density):heightDp;
         int target=chartFull?Math.max(190,rootDp-322):Math.max(300,Math.min(350,Math.round(heightDp*.47f)));
-        chartView=new CandleChart(this,r,INK,MUTED,LINE,GREEN,RED,GOLD,PANEL,emaOverlay,boll,levelOverlay,chartSub,chartState,target,planOverlay&&chartPlan.eligible()?chartPlan:null,index->{
+        chartView=new CandleChart(this,r,INK,MUTED,LINE,GREEN,RED,GOLD,PANEL,emaOverlay,boll,levelOverlay,chartSub,chartState,target,planOverlay&&chartPlan.drawable()?chartPlan:null,index->{
             int i=ChartMath.clamp(index,0,r.candles.length-1);Indicators.Candle k=r.candles[i];double[] v={k.open,k.high,k.low,k.close};
             for(int j=0;j<4;j++){ohlc[j].setText(keys[j]+"  "+ChartMath.shortPrice(v[j]));ohlc[j].setTextColor(j==3?(k.close>=k.open?GREEN:RED):INK);}
+            patternText.setText(candleShape(r,i));
             selectedTime.setText((i==r.candles.length-1?"آخرین کندل بسته: ":"کندل انتخابی: ")+time(k.time)+" | USDT");
         });put(panel,chartView);
         int index=chartState.chosen>=0&&chartState.chosen<r.candles.length?chartState.chosen:r.candles.length-1;
         Indicators.Candle k=r.candles[index];double[] v={k.open,k.high,k.low,k.close};for(int j=0;j<4;j++){ohlc[j].setText(keys[j]+"  "+ChartMath.shortPrice(v[j]));ohlc[j].setTextColor(j==3?(k.close>=k.open?GREEN:RED):INK);}
+        patternText.setText(candleShape(r,index));
         selectedTime.setText((index==r.candles.length-1?"آخرین کندل بسته: ":"کندل انتخابی: ")+time(k.time)+" | USDT");
+        candleCountdown=text(candleTimer(r),11,MUTED);put(panel,candleCountdown);
         chartControls(panel,new String[]{"＋ زوم","− زوم","بازنشانی"},null,i->{if(chartView!=null){if(i==0)chartView.zoom(1.35f);else if(i==1)chartView.zoom(.74f);else chartView.resetView();}});
         if(!chartFull)put(panel,text("لمس: قیمت‌های کندل | کشیدن افقی: تاریخچه | دو انگشت: زوم",11,MUTED));
         if(chartFull){
@@ -433,17 +488,20 @@ public class MainActivity extends Activity {
         metric(c,"محدوده ورود",val(p.low)+" تا "+val(p.high),GOLD);
         metric(c,"مرکز ورود",val(p.entry),INK);
         metric(c,"حد ضرر SL",val(p.stop),RED);
-        metric(c,"هدف TP",val(p.target),GREEN);
+        metric(c,"هدف اول اختیاری TP1",val(p.firstTarget),GREEN);
+        metric(c,"هدف نهایی TP2",val(p.target),GREEN);
         metric(c,"اهرم آزمایشی",p.leverage+"x",INK);
-        metric(c,"نسبت هدف به ریسک ناخالص","2.2 : 1",MUTED);
+        metric(c,"نسبت هدف نهایی به ریسک ناخالص","2.2 : 1",MUTED);
+        if(p.confirmation!=null&&!p.confirmation.isEmpty())put(c,text(p.confirmation,12,MUTED));
     }
     PaperLedger.Position chartPosition(){
         try{for(PaperLedger.Position p:PaperStore.load(this).open)if(p.symbol.equals(selectedSymbol)&&p.market.equals(detailFuture?PaperSignal.FUTURES:PaperSignal.SPOT))return p;}catch(Exception ignored){}
         return null;
     }
     PaperSignal.Plan positionPlan(PaperLedger.Position p){
-        PaperSignal.Plan plan=new PaperSignal.Plan();plan.symbol=p.symbol;plan.market=p.market;plan.side=p.side;plan.entry=p.entry;plan.low=p.entry;plan.high=p.entry;plan.stop=p.stop;plan.target=p.target;plan.leverage=p.leverage;plan.frame="1h";return plan;
+        PaperSignal.Plan plan=new PaperSignal.Plan();plan.symbol=p.symbol;plan.market=p.market;plan.side=p.side;plan.entry=p.entry;plan.low=p.entry;plan.high=p.entry;plan.stop=p.stop;plan.target=p.target;plan.firstTarget=p.managed&&!p.firstTaken?p.firstTarget:0;plan.positionOverlay=true;plan.leverage=p.leverage;plan.frame="1h";return plan;
     }
+    String positionFingerprint(PaperLedger.Position p){return p==null?"":p.id+":"+p.stop+":"+p.qty+":"+p.managed+":"+p.firstTaken;}
     PaperSignal.Plan displayPlan(Indicators.Result r){
         PaperLedger.Position p=chartPosition();
         return p==null?PaperSignal.evaluate(selectedSymbol,detailFuture?PaperSignal.FUTURES:PaperSignal.SPOT,frame,r):positionPlan(p);
@@ -452,7 +510,8 @@ public class MainActivity extends Activity {
         PaperLedger.Position opened=chartPosition();
         if(opened!=null){
             heading("پوزیشن باز دمو • "+opened.side);
-            LinearLayout c=card(body);metric(c,"ورود اجراشده",val(opened.entry),GOLD);metric(c,"حد ضرر SL",val(opened.stop),RED);metric(c,"هدف TP",val(opened.target),GREEN);metric(c,"اهرم",opened.leverage+"x",INK);
+            LinearLayout c=card(body);metric(c,"ورود اجراشده",val(opened.entry),GOLD);metric(c,"حد ضرر SL",val(opened.stop),RED);metric(c,"هدف اول",opened.firstTaken?"انجام شد":opened.managed?val(opened.firstTarget):"غیرفعال",GREEN);metric(c,"هدف نهایی",val(opened.target),GREEN);metric(c,"اهرم",opened.leverage+"x",INK);
+            positionTools(c,opened);
             Button close=btn(demoBusy?"در حال بررسی…":"بستن پوزیشن دمو",()->closePaper(opened));close.setEnabled(!demoBusy);put(c,close);return;
         }
         String market=detailFuture?PaperSignal.FUTURES:PaperSignal.SPOT;
@@ -460,8 +519,9 @@ public class MainActivity extends Activity {
         heading("سناریوی معامله دمو");
         LinearLayout c=card(body);put(c,text(signalLabel(plan)+"  |  "+plan.score+"/4 شرط",17,plan.eligible()?GOLD:MUTED));
         put(c,text(plan.reason,13,MUTED));levels(c,plan);
+        put(c,text("بررسی مخالف و چک‌لیست کندلی",14,INK));for(String check:PaperAudit.review(r,plan,System.currentTimeMillis()))put(c,text("• "+check,12,MUTED));
         if(plan.eligible()){
-            Button open=btn(demoBusy?"در حال بررسی قیمت…":"بازکردن دمو با "+n(demoMargin)+" USDT مارجین",()->openPaper(plan));open.setEnabled(!demoBusy);put(c,open);
+            Button open=btn(demoBusy?"در حال بررسی قیمت…":"بازکردن دمو • "+riskLabel(demoRisk)+" • سقف "+n(demoMargin),()->openPaper(plan));open.setEnabled(!demoBusy);put(c,open);
             put(c,text("قیمت اجرای فرضی با قیمت لحظه‌ای بررسی می‌شود؛ اگر خارج از محدوده باشد پوزیشن باز نمی‌شود.",12,MUTED));
         }
         note("فقط برای تمرین؛ مدل قاعده‌محور است و ارزش سرمایه‌گذاری واقعی یا سود را اثبات نمی‌کند.");
@@ -481,21 +541,21 @@ public class MainActivity extends Activity {
             handler.post(()->{if(isDestroyed())return;demoCycling=false;
                 PaperJob.cancelIfIdle(this);
                 if(page.equals("demo")&&(getCurrentFocus()==null||!(getCurrentFocus() instanceof EditText)))render();
-                else if(page.equals("detail")&&detail!=null){boolean wasOpen=false;for(PaperLedger.Position p:a.open)if(p.symbol.equals(selectedSymbol)&&p.market.equals(detailFuture?PaperSignal.FUTURES:PaperSignal.SPOT))wasOpen=true;if(wasOpen!=(chartPosition()!=null))render();}
+                else if(page.equals("detail")&&detail!=null&&!displayedPosition.equals(positionFingerprint(chartPosition())))render();
             });
         });
     }
     void openPaper(PaperSignal.Plan plan){
         if(demoBusy)return;
-        final double margin=demoMargin;
+        final double margin=demoMargin,risk=demoRisk;final boolean managed=demoManaged;
         if(!Double.isFinite(margin)||margin<10||margin>1000){demoToast("مارجین دمو باید بین ۱۰ و ۱۰۰۰ تتر باشد");return;}
         demoBusy=true;demoError="";if(page.equals("demo")||page.equals("detail"))render();
         exec.execute(()->{
             try{
                 PaperMarket.Price q=PaperMarket.quote(plan.symbol,plan.market);
-                PaperLedger.Position p=PaperStore.transact(this,a->PaperLedger.open(a,plan,q,margin,"MANUAL",System.currentTimeMillis()));
+                PaperLedger.Position p=PaperStore.transact(this,a->PaperLedger.open(a,plan,q,margin,risk,"MANUAL",managed,System.currentTimeMillis()));
                 boolean ok=false;try{ok=PaperJob.schedule(this);}catch(Exception ignored){}final boolean scheduled=ok;
-                handler.post(()->{if(isDestroyed())return;demoPrices.put(q.key(),q);demoBusy=false;demoToast("پوزیشن دمو "+p.symbol+" باز شد"+(scheduled?"":" • پایش پس‌زمینه فعال نشد"));
+                handler.post(()->{if(isDestroyed())return;demoPrices.put(q.key(),q);demoBusy=false;demoToast("پوزیشن دمو "+p.symbol+" باز شد • مارجین "+n(p.margin)+" USDT"+(scheduled?"":" • پایش پس‌زمینه فعال نشد"));
                     page="demo";chartFull=false;demoTab="positions";scroll.scrollTo(0,0);render();
                 });
             }catch(Exception e){handler.post(()->{if(isDestroyed())return;demoBusy=false;demoError=e instanceof IllegalArgumentException?e.getMessage():message(e);demoToast(demoError);if(page.equals("demo")||page.equals("detail"))render();});}
@@ -509,6 +569,31 @@ public class MainActivity extends Activity {
                 PaperLedger.Position closed=PaperStore.transact(this,a->PaperLedger.close(a,p.id,q,"خروج دستی",System.currentTimeMillis()));
                 PaperJob.cancelIfIdle(this);
                 handler.post(()->{if(isDestroyed())return;demoBusy=false;demoPrices.put(q.key(),q);demoToast("پوزیشن دمو بسته شد • "+n(closed.pnl)+" USDT");if(page.equals("demo")||page.equals("detail"))render();});
+            }catch(Exception e){handler.post(()->{if(isDestroyed())return;demoBusy=false;demoError=e instanceof IllegalArgumentException?e.getMessage():message(e);demoToast(demoError);if(page.equals("demo")||page.equals("detail"))render();});}
+        });
+    }
+    String riskLabel(double pct){return pct==0?"حجم ثابت":"ریسک "+val(pct)+"٪";}
+    void riskControls(LinearLayout parent){
+        put(parent,text("روش تعیین حجم پوزیشن",13,MUTED));LinearLayout row=horizontal();
+        for(double pct:new double[]{0,.25,.5,1})option(row,pct==0?"ثابت":val(pct)+"٪",demoRisk==pct,()->{demoRisk=pct;WatchSettings.prefs(this).edit().putFloat("demoRisk",(float)pct).apply();render();});put(parent,row);
+        put(parent,text("درصد از ارزش تخمینی حساب؛ مبلغ واردشده سقف مارجین است. حجم کمتر از سقف نیز ممکن است.",12,MUTED));
+    }
+    void positionTools(LinearLayout c,PaperLedger.Position p){
+        metric(c,"زیان مدل در حد ضرر",n(p.risk())+" USDT",RED);
+        LinearLayout controls=horizontal();option(controls,"خروج ۵۰٪",false,()->managePaper(p,"partial"));option(controls,"سربه‌سر",false,()->managePaper(p,"be"));option(controls,p.managed?"مدیریت روشن":"مدیریت خاموش",p.managed,()->managePaper(p,"toggle"));put(c,controls);
+        put(c,text(p.managed?"مدیریت پله‌ای + دنبال‌کردن حد ضرر پس از هدف اول":"حد سود/ضرر ثابت • مدیریت پله‌ای خاموش",12,MUTED));
+    }
+    void managePaper(PaperLedger.Position p,String action){
+        if(demoBusy)return;demoBusy=true;demoError="";render();
+        exec.execute(()->{
+            try{
+                if("toggle".equals(action))PaperStore.transact(this,a->{PaperLedger.setManaged(a,p.id,!p.managed);return null;});
+                else{
+                    PaperMarket.Price q=PaperMarket.quote(p.symbol,p.market);
+                    PaperStore.transact(this,a->{if("be".equals(action))PaperLedger.moveBreakEven(a,p.id,q,System.currentTimeMillis());else PaperLedger.closeFraction(a,p.id,q,.5,"خروج پله‌ای دستی",System.currentTimeMillis());return null;});
+                }
+                PaperJob.cancelIfIdle(this);
+                handler.post(()->{if(isDestroyed())return;demoBusy=false;demoToast("مدیریت پوزیشن به‌روز شد");if(page.equals("demo")||page.equals("detail"))render();});
             }catch(Exception e){handler.post(()->{if(isDestroyed())return;demoBusy=false;demoError=e instanceof IllegalArgumentException?e.getMessage():message(e);demoToast(demoError);if(page.equals("demo")||page.equals("detail"))render();});}
         });
     }
@@ -526,6 +611,7 @@ public class MainActivity extends Activity {
                 if(Thread.currentThread().isInterrupted()||android.os.SystemClock.elapsedRealtime()>deadline)break;
                 try{
                     PaperSignal.Plan plan=PaperMarket.plan(symbol,market,"1h");
+                    if(plan.eligible())try{plan.confirmation=PaperSignal.confirmed(plan,PaperMarket.technical(symbol,market,"4h"),System.currentTimeMillis())?"روند ۴ساعته: هم‌جهت":"روند ۴ساعته: مخالف (در صورت فعال بودن فیلتر، ورود رد می‌شود)";}catch(Exception e){plan.confirmation="روند ۴ساعته: داده کافی نیست (فیلتر فعال، ورود را رد می‌کند)";}
                     PaperMarket.Price q=null;try{q=PaperMarket.quote(symbol,market);}catch(Exception e){}
                     final PaperMarket.Price quote=q;
                     handler.post(()->{if(request!=demoScanRequest||isDestroyed())return;demoPlans.put(plan.market+":"+plan.symbol,plan);if(quote!=null)demoPrices.put(quote.key(),quote);if(page.equals("demo"))render();});
@@ -539,14 +625,14 @@ public class MainActivity extends Activity {
     void autoPaper(boolean enable){
         if(!enable){try{PaperStore.transact(this,a->{a.auto=false;return null;});PaperRunner.stop(this);PaperJob.cancelIfIdle(this);render();}catch(Exception e){demoToast("ذخیره تنظیمات ناموفق");}return;}
         if(!Double.isFinite(demoMargin)||demoMargin<10||demoMargin>1000){demoToast("ابتدا مارجین معتبر وارد کن");render();return;}
-        final String market=demoMarket;final double margin=demoMargin;final int hours=robotHours;
+        final String market=demoMarket;final double margin=demoMargin,risk=demoRisk;final int hours=robotHours;final boolean managed=robotManaged,confirm=robotConfirm;
         new AlertDialog.Builder(this).setTitle("فعال‌سازی ربات دمو • "+durationLabel(hours))
-            .setMessage(demoLabel(market)+"\nمارجین هر پوزیشن: "+n(margin)+" USDT مجازی\nحداکثر ۳ پوزیشن خودکار؛ اسکن نوبتی منتخب‌ها در تایم‌فریم ۱ ساعت.\nهیچ معامله واقعی انجام نمی‌شود. ربات بدون لمس گوشی، با اعلان پایدار و پایش دوره‌ای فعال می‌ماند. محدودیت باتری، قطع اینترنت یا توقف اجباری ممکن است مانع پایش شوند.")
+            .setMessage(demoLabel(market)+"\nسقف مارجین هر پوزیشن: "+n(margin)+" USDT مجازی • "+riskLabel(risk)+"\nحداکثر ۳ پوزیشن؛ سقف ریسک کل ۳٪ و بودجه زیان روزانه ۲٪.\nفیلتر ۴ساعته: "+(confirm?"فعال":"خاموش")+" | مدیریت پله‌ای: "+(managed?"فعال":"خاموش")+"\nهیچ معامله واقعی انجام نمی‌شود. ربات بدون لمس گوشی، با اعلان پایدار و پایش دوره‌ای فعال می‌ماند. محدودیت باتری، قطع اینترنت یا توقف اجباری ممکن است مانع پایش شوند.")
             .setNegativeButton("انصراف",(d,w)->render())
             .setPositiveButton("فعال کن",(d,w)->{
                 try{
                     if(!PaperJob.schedule(this)){demoToast("زمان‌بندی پس‌زمینه فعال نشد");render();return;}
-                    PaperStore.transact(this,a->{a.auto=true;a.autoMarket=market;a.autoMargin=margin;a.autoUntil=hours==0?Long.MAX_VALUE:System.currentTimeMillis()+hours*3600000L;a.lastScan=0;return null;});
+                    PaperStore.transact(this,a->{a.auto=true;a.autoMarket=market;a.autoMargin=margin;a.autoRiskPercent=risk;a.autoManaged=managed;a.autoConfirm=confirm;a.autoPause="";a.autoUntil=hours==0?Long.MAX_VALUE:System.currentTimeMillis()+hours*3600000L;a.lastScan=0;return null;});
                     boolean started=PaperRunner.start(this);if(!started)demoToast("پایش سریع پس‌زمینه فعال نشد؛ بررسی دوره‌ای اندروید جایگزین است.");
                     render();runDemoCycle();
                 }catch(Exception e){demoToast("فعال‌سازی ناموفق");render();}
@@ -555,7 +641,12 @@ public class MainActivity extends Activity {
     String demoQuoteLabel(PaperSignal.Plan p,PaperMarket.Price q){
         long now=System.currentTimeMillis();
         if(q==null)return "قیمت مرجع: در انتظار داده";
-        return "قیمت مرجع: "+val(q.price)+" | "+time(q.time)+(q.fresh(now)?"":" • قدیمی")+(p.eligible()?(!p.fresh(now)?" • سناریو منقضی":p.inZone(q.price)?" • داخل محدوده ورود":" • خارج محدوده ورود"):"");
+        String priceLine="قیمت مرجع: "+val(q.price)+" | "+time(q.time)+(q.fresh(now)?"":" • قدیمی")+(p.eligible()?(!p.fresh(now)?" • سناریو منقضی":p.inZone(q.price)?" • داخل محدوده ورود":" • خارج محدوده ورود"):"");
+        if(p.eligible()&&p.fresh(now)&&q.fresh(now)&&p.inZone(q.price))try{
+            PaperLedger.Account a=PaperStore.load(this);double margin=PaperLedger.sizedMargin(a,p,q,demoMargin,demoRisk,false,now);
+            priceLine+="\nحجم مارجین تخمینی: "+n(margin)+" USDT | زیان مدل: "+n(margin*PaperLedger.riskPerMargin(p,q))+" USDT | R:R خالص تا TP2: "+n(PaperLedger.netRewardRatio(p,q));
+        }catch(Exception ex){priceLine+="\nحجم در محدوده مجاز نیست";}
+        return priceLine;
     }
     void refreshDemoQuotes(){
         if(demoQuoteLoading||demoScanning||demoPlans.isEmpty()||demoBusy)return;
@@ -574,6 +665,28 @@ public class MainActivity extends Activity {
                 }
             }finally{handler.post(()->demoQuoteLoading=false);}
         });
+    }
+    String reportLine(PaperReport.Stats s){return s.count+" خروج | برد "+n(s.winRate())+"٪ | خالص "+n(s.net)+" USDT";}
+    void showPaperReport(PaperLedger.Account a,long now){
+        PaperReport.Report r=PaperReport.analyze(a,now);PaperReport.Stats s=r.all;
+        heading("گزارش عملکرد • ۹۰ روز");
+        LinearLayout c=card(body);
+        if(s.count==0){put(c,text("برای تحلیل عملکرد، ابتدا خروج دمو ثبت شود.",13,MUTED));return;}
+        metric(c,"تعداد خروج‌ها",s.count+"",INK);metric(c,"نرخ خروج سودده",n(s.winRate())+"٪",INK);
+        metric(c,"سود/زیان خالص",n(s.net)+" USDT",s.net>=0?GREEN:RED);
+        metric(c,"کارمزد فرضی",n(s.fees)+" USDT",MUTED);
+        metric(c,"ضریب سود",s.grossLoss>0?n(s.grossWin/s.grossLoss):"زیان ثبت نشده",INK);
+        if(s.wins>0)metric(c,"میانگین خروج سودده",n(s.grossWin/s.wins),GREEN);
+        if(s.losses>0)metric(c,"میانگین خروج زیان‌ده",n(-s.grossLoss/s.losses),RED);
+        if(r.longs.count>0)put(c,text("LONG: "+reportLine(r.longs),12,MUTED));
+        if(r.shorts.count>0)put(c,text("SHORT: "+reportLine(r.shorts),12,MUTED));
+        if(r.auto.count>0)put(c,text("ربات: "+reportLine(r.auto),12,MUTED));
+        if(r.manual.count>0)put(c,text("دستی: "+reportLine(r.manual),12,MUTED));
+        ArrayList<Map.Entry<String,PaperReport.Stats>> symbols=new ArrayList<>(r.symbols.entrySet());
+        symbols.sort((x,y)->Integer.compare(y.getValue().count,x.getValue().count));
+        for(int i=0;i<Math.min(5,symbols.size());i++){Map.Entry<String,PaperReport.Stats> e=symbols.get(i);put(c,text(e.getKey()+": "+reportLine(e.getValue()),12,MUTED));}
+        put(c,text(s.count<10?"نمونه هنوز کوچک است؛ نتیجه برای تغییر استراتژی کافی نیست.":"نتایج گذشته را بررسی کن؛ پیش از تغییر قواعد، داده مستقل و آزمون بیشتری لازم است.",12,MUTED));
+        note("هر خروج جزئی یک رکورد است، نه یک معامله مستقل؛ حداکثر ۲۰۰ خروج ذخیره می‌شود."+(r.truncated?" تاریخچه قدیمی‌تر ممکن است ناقص باشد.":"")+" این گزارش توصیفی و بدون پیش‌بینی است.");
     }
     void showDemo(){
         demoPriceViews.clear();
@@ -598,12 +711,17 @@ public class MainActivity extends Activity {
         put(body,tabs);
         if(demoTab.equals("robot")){
         heading("ربات معاملات مجازی");
-        note("بازار ربات: "+demoLabel(demoMarket)+" • مارجین هر پوزیشن");
+        note("بازار ربات: "+demoLabel(demoMarket)+" • سقف مارجین");
         EditText robotMargin=new EditText(this);robotMargin.setSingleLine(true);robotMargin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);robotMargin.setTextColor(INK);robotMargin.setHint("۱۰ تا ۱۰۰۰ USDT مجازی");robotMargin.setText(Double.isFinite(demoMargin)?val(demoMargin):"");put(body,robotMargin);
         robotMargin.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){try{demoMargin=Double.parseDouble(s.toString());}catch(Exception e){demoMargin=Double.NaN;}}public void afterTextChanged(Editable e){}});
         LinearLayout autoCard=card(body);
         boolean enabled=a.auto&&now<a.autoUntil;
         if(!enabled){
+            riskControls(autoCard);
+            Switch mtf=new Switch(this);mtf.setText("تأیید روند ۴ساعته (آزمایشی)");mtf.setTextColor(INK);mtf.setChecked(robotConfirm);put(autoCard,mtf);
+            mtf.setOnCheckedChangeListener((b,x)->{robotConfirm=x;WatchSettings.prefs(this).edit().putBoolean("robotConfirm",x).apply();});
+            Switch management=new Switch(this);management.setText("خروج پله‌ای + تریلینگ (آزمایشی)");management.setTextColor(INK);management.setChecked(robotManaged);put(autoCard,management);
+            management.setOnCheckedChangeListener((b,x)->{robotManaged=x;WatchSettings.prefs(this).edit().putBoolean("robotManaged",x).apply();});
             put(autoCard,text("مدت فعالیت خودکار",13,MUTED));
             LinearLayout durations=horizontal();
             for(int hours:new int[]{2,8,24,0})option(durations,hours==0?"تا توقف":hours+"h",robotHours==hours,()->{robotHours=hours;render();});
@@ -611,8 +729,13 @@ public class MainActivity extends Activity {
         }
         Switch autoSwitch=new Switch(this);autoSwitch.setText(enabled?"ربات دمو فعال • "+demoLabel(a.autoMarket):"ربات خودکار دمو");autoSwitch.setTextColor(INK);autoSwitch.setChecked(enabled);put(autoCard,autoSwitch);
         autoSwitch.setOnCheckedChangeListener((b,x)->autoPaper(x));
-        if(enabled)put(autoCard,text("فعال تا: "+(a.autoUntil==Long.MAX_VALUE?"خاموش کردن دستی":time(a.autoUntil))+" • مارجین: "+n(a.autoMargin)+" USDT",12,GOLD));
+        if(enabled)put(autoCard,text("فعال تا: "+(a.autoUntil==Long.MAX_VALUE?"خاموش کردن دستی":time(a.autoUntil))+" • "+riskLabel(a.autoRiskPercent)+" • سقف "+n(a.autoMargin)+" USDT",12,GOLD));
+        if(enabled)put(autoCard,text("فیلتر ۴ساعته: "+(a.autoConfirm?"فعال":"خاموش")+" | مدیریت پله‌ای: "+(a.autoManaged?"فعال":"خاموش"),12,MUTED));
         if(enabled)put(autoCard,text(PaperRunner.running?"پایش سریع پس‌زمینه فعال":"پایش دوره‌ای اندروید؛ برای پایش سریع برنامه را باز نگه دار تا سرویس فعال شود",12,PaperRunner.running?GREEN:GOLD));
+        PaperLedger.rollDay(a,now);
+        metric(autoCard,"ریسک باز تخمینی",n(a.openRisk())+" / "+n(a.equity()*PaperLedger.MAX_PORTFOLIO_RISK)+" USDT",MUTED);
+        metric(autoCard,"زیان بسته‌شده امروز (UTC)",n(a.dayLoss)+" / "+n(PaperLedger.dailyLimit(a))+" USDT",a.dayLoss>=PaperLedger.dailyLimit(a)?RED:INK);
+        String pause=PaperLedger.autoBlock(a,now);if(!pause.isEmpty())put(autoCard,text(pause,13,RED));else if(a.auto&&a.autoPause!=null&&!a.autoPause.isEmpty())put(autoCard,text("آخرین رد ورود: "+a.autoPause,12,MUTED));
         put(autoCard,text("آخرین بررسی: "+(a.lastCycle>0?time(a.lastCycle):"—")+" • "+a.lastStatus,12,MUTED));
         Button cycle=btn(demoCycling?"بررسی در حال اجرا":"بررسی اکنون",this::runDemoCycle);cycle.setEnabled(!demoCycling);put(autoCard,cycle);
         note("ربات با اعلان پایدار تقریباً هر ۳۰ ثانیه قیمت را بررسی می‌کند؛ اسکن ورود حداکثر هر ۵ دقیقه. در صورت توقف سرویس، بررسی جایگزین هر ۱۵ دقیقه یا بیشتر. قطع اینترنت و محدودیت باتری ممکن است باعث تأخیر شوند. خاموش کردن ربات ورود جدید را متوقف می‌کند؛ پوزیشن‌های قبلی بسته نمی‌شوند.");
@@ -624,38 +747,44 @@ public class MainActivity extends Activity {
             if(a.open.isEmpty())note("پوزیشن بازی وجود ندارد؛ از فرصت‌ها یا نمودار شروع کن.");
             for(PaperLedger.Position p:a.open){
                 LinearLayout c=card(body);put(c,text(p.symbol+"  |  "+p.side+"  "+p.leverage+"x",18,INK));put(c,text(demoLabel(p.market)+" • "+(p.source.equals("AUTO")?"ربات":"دستی")+" • "+time(p.opened),12,MUTED));
-                double pnl=p.unrealized(p.lastPrice)-p.openFee-p.lastPrice*p.qty*PaperLedger.FEE;
+                double pnl=p.netAt(p.lastPrice);
                 metric(c,"سود/زیان تخمینی",n(pnl)+" USDT",pnl>=0?GREEN:RED);
                 metric(c,"قیمت ورود",val(p.entry),INK);metric(c,"آخرین قیمت مرجع",val(p.lastPrice),INK);metric(c,"زمان قیمت",time(p.lastTime),MUTED);
                 metric(c,"مارجین / حجم اسمی",n(p.margin)+" / "+n(p.margin*p.leverage),INK);
-                metric(c,"حد ضرر",val(p.stop),RED);metric(c,"هدف",val(p.target),GREEN);
+                metric(c,"حد ضرر",val(p.stop),RED);metric(c,"هدف اول",p.firstTaken?"انجام شد":p.managed?val(p.firstTarget):"غیرفعال",GREEN);metric(c,"هدف نهایی",val(p.target),GREEN);
+                positionTools(c,p);
                 if(PaperSignal.FUTURES.equals(p.market))metric(c,"مرجع اتمام مارجین (تقریبی)",val(p.liquidationReference()),MUTED);
                 LinearLayout actions=horizontal();option(actions,"نمودار پوزیشن",false,()->openDemoChart(positionPlan(p)));Button close=btn(demoBusy?"در حال بررسی…":"بستن دمو",()->closePaper(p));close.setEnabled(!demoBusy);actions.addView(close,new LinearLayout.LayoutParams(0,-2,1));put(c,actions);
             }
             return;
         }
         if(demoTab.equals("history")){
-            heading("تاریخچه معاملات دمو");if(a.history.isEmpty())note("هنوز معامله بسته نشده است.");
+            showPaperReport(a,now);
+            heading("تاریخچه خروج‌های دمو");if(a.history.isEmpty())note("هنوز معامله بسته نشده است.");
             for(PaperLedger.Position p:a.history){
                 LinearLayout c=card(body);put(c,text(p.symbol+"  |  "+p.side+"  "+p.leverage+"x",16,INK));
-                put(c,text(demoLabel(p.market)+" • "+p.reason+" • "+time(p.closed),12,MUTED));
-                metric(c,"ورود / خروج",val(p.entry)+" / "+val(p.exit),INK);metric(c,"کارمزد فرضی",n(p.openFee+p.exitFee)+" USDT",MUTED);metric(c,"سود/زیان خالص",n(p.pnl)+" USDT",p.pnl>=0?GREEN:RED);
+                put(c,text(demoLabel(p.market)+" • "+(p.partial?"خروج جزئی • ":"خروج نهایی • ")+p.reason+" • "+time(p.closed),12,MUTED));
+                if(p.entryReason!=null&&!p.entryReason.isEmpty())put(c,text("علت ورود: "+p.entryReason+" • "+p.frame,12,MUTED));
+                metric(c,"ورود / خروج",val(p.entry)+" / "+val(p.exit),INK);if(p.riskAtEntry>0)metric(c,"ریسک اولیه تخصیصی",n(p.riskAtEntry)+" USDT",MUTED);metric(c,"کارمزد فرضی",n(p.openFee+p.exitFee)+" USDT",MUTED);metric(c,"سود/زیان خالص",n(p.pnl)+" USDT",p.pnl>=0?GREEN:RED);
             }
             return;
         }
         heading("فرصت‌های آزمایشی");
         EditText symbol=new EditText(this);symbol.setSingleLine(true);symbol.setTextColor(INK);symbol.setHintTextColor(MUTED);symbol.setHint("نماد مثل BTC یا SOL");symbol.setText(demoSymbol);put(body,symbol);
         symbol.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){demoSymbol=s.toString();}public void afterTextChanged(Editable e){}});
-        note("مارجین مجازی (USDT)");EditText margin=new EditText(this);margin.setSingleLine(true);margin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);margin.setTextColor(INK);margin.setHint("مارجین مجازی USDT (۱۰ تا ۱۰۰۰)");margin.setText(Double.isFinite(demoMargin)?val(demoMargin):"");put(body,margin);
+        note("سقف مارجین مجازی (USDT)");EditText margin=new EditText(this);margin.setSingleLine(true);margin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);margin.setTextColor(INK);margin.setHint("مارجین مجازی USDT (۱۰ تا ۱۰۰۰)");margin.setText(Double.isFinite(demoMargin)?val(demoMargin):"");put(body,margin);
         margin.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){try{demoMargin=Double.parseDouble(s.toString());}catch(Exception e){demoMargin=Double.NaN;}}public void afterTextChanged(Editable e){}});
-        note("مارجین هر پوزیشن: ۱۰ تا ۱۰۰۰ تتر مجازی؛ کارمزد هر سمت ۰٫۱٪ و لغزش ۰٫۰۵٪ فرضی است.");
+        riskControls(body);
+        Switch manage=new Switch(this);manage.setText("خروج پله‌ای و حد ضرر متحرک");manage.setTextColor(INK);manage.setChecked(demoManaged);put(body,manage);
+        manage.setOnCheckedChangeListener((btn,x)->{demoManaged=x;WatchSettings.prefs(this).edit().putBoolean("demoManaged",x).apply();});
+        note("مارجین هر پوزیشن ۱۰ تا ۱۰۰۰؛ کارمزد ۰٫۱٪ و لغزش ۰٫۰۵٪ هر سمت فرضی است.");
         LinearLayout scan=horizontal();Button one=btn(demoScanning?"در حال تحلیل…":"تحلیل نماد",()->scanDemo(false));one.setEnabled(!demoScanning);scan.addView(one,new LinearLayout.LayoutParams(0,-2,1));Button all=btn("اسکن منتخب‌ها",()->scanDemo(true));all.setEnabled(!demoScanning);LinearLayout.LayoutParams al=new LinearLayout.LayoutParams(0,-2,1);al.leftMargin=dp(4);scan.addView(all,al);put(body,scan);
         for(PaperSignal.Plan p:demoPlans.values()){
             if(!p.market.equals(demoMarket))continue;LinearLayout c=card(body);
             TextView title=text(p.symbol+"  •  "+signalLabel(p),17,p.eligible()?GOLD:INK);title.setTypeface(null,Typeface.BOLD);put(c,title);
             PaperMarket.Price q=demoPrices.get(p.market+":"+p.symbol);
             TextView quoteView=text(demoQuoteLabel(p,q),13,MUTED);put(c,quoteView);demoPriceViews.put(p.market+":"+p.symbol,quoteView);
-            put(c,text(p.score+"/4 شرط  |  "+p.reason,13,MUTED));levels(c,p);
+            put(c,text(p.score+"/4 شرط  |  "+p.reason,13,MUTED));if(p.candleEvidence!=null&&!p.candleEvidence.isEmpty())put(c,text("کندل: "+p.candleEvidence,12,MUTED));levels(c,p);
             LinearLayout actions=horizontal();option(actions,"نمودار",false,()->openDemoChart(p));
             if(p.eligible())option(actions,"بازکردن دمو",true,()->openPaper(p));put(c,actions);
         }

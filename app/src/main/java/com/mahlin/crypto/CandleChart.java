@@ -86,7 +86,7 @@ final class CandleChart extends View {
         // Historical support/resistance refer to the current analysis, so do not distort
         // older windows when the user has panned away from the latest bar.
         if(levels&&stop==n){lo=Math.min(lo,r.support);hi=Math.max(hi,r.resistance);}
-        if(plan!=null&&plan.eligible()&&stop==n){lo=Math.min(lo,Math.min(plan.stop,plan.target));hi=Math.max(hi,Math.max(plan.stop,plan.target));}
+        if(plan!=null&&plan.drawable()&&stop==n){lo=Math.min(lo,Math.min(plan.entry,Math.min(plan.stop,plan.target)));hi=Math.max(hi,Math.max(plan.entry,Math.max(plan.stop,plan.target)));}
         double pad=Math.max((hi-lo)*.075,Math.max(Math.abs(hi)*1e-8,1e-14));lo-=pad;hi+=pad;
         final double interval=(hi-lo)/4;
         p.setTextSize(dp(10));float widest=0;
@@ -131,9 +131,9 @@ final class CandleChart extends View {
         }
         if(ema){series(c,r.ema20Line,start,stop,left,step,lo,hi,top,bottom,EMA20);series(c,r.ema50Line,start,stop,left,step,lo,hi,top,bottom,EMA50);}
         if(boll){series(c,r.upperLine,start,stop,left,step,lo,hi,top,bottom,BB);series(c,r.lowerLine,start,stop,left,step,lo,hi,top,bottom,BB);}
-        if(plan!=null&&plan.eligible()&&stop==n){
-            double[] values={plan.entry,plan.stop,plan.target};String[] tags={plan.side.equals("SHORT")?"E SHORT":"E LONG","SL","TP"};int[] colors={accent,down,up};
-            for(int j=0;j<3;j++){float yy=y(values[j],lo,hi,top,bottom);dashed(c,left,yy,right,yy,colors[j]);label(c,tags[j],left+dp(19),Math.max(top+dp(10),Math.min(bottom-dp(3),yy-dp(3))),colors[j],10,Paint.Align.LEFT);}
+        if(plan!=null&&plan.drawable()&&stop==n){
+            double[] values={plan.entry,plan.stop,plan.firstTarget,plan.target};String[] tags={plan.side.equals("SHORT")?"E SHORT":"E LONG","SL","TP1","TP2"};int[] colors={accent,down,up,up};
+            for(int j=0;j<values.length;j++){if(values[j]<=0||!Double.isFinite(values[j]))continue;float yy=y(values[j],lo,hi,top,bottom);dashed(c,left,yy,right,yy,colors[j]);label(c,tags[j]+" "+ChartMath.shortPrice(values[j]),left+dp(19),Math.max(top+dp(10),Math.min(bottom-dp(3),yy-dp(3))),colors[j],9,Paint.Align.LEFT);}
         }
         int markerColor=r.candles[idx].close>=r.candles[idx].open?up:down;
         dashed(c,left,markerY,right,markerY,markerColor);

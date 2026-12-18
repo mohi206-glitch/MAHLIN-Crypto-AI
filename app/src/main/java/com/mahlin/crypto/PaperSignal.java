@@ -6,16 +6,23 @@ final class PaperSignal {
         String symbol,market,frame,side,reason;
         long candleTime,expires;
         int score,leverage;
-        double entry,low,high,stop,target,atr;
+        double entry,low,high,stop,target,atr,firstTarget;
+        boolean positionOverlay;
+        String confirmation="",candleEvidence="";
         boolean eligible(){return ("LONG".equals(side)||"SHORT".equals(side))&&Double.isFinite(entry)&&Double.isFinite(stop)&&Double.isFinite(target)&&Double.isFinite(low)&&Double.isFinite(high)&&entry>0&&stop>0&&target>0&&low>0&&high>=low&&entry>=low&&entry<=high&&direction()*(entry-stop)>0&&direction()*(target-entry)>0&&leverage>=1&&leverage<=2;}
+        boolean drawable(){return eligible()||(positionOverlay&&Double.isFinite(entry)&&Double.isFinite(stop)&&Double.isFinite(target)&&entry>0&&stop>0&&target>0);}
         int direction(){return "SHORT".equals(side)?-1:1;}
         String id(){return market+":"+symbol+":"+frame+":"+candleTime+":"+side;}
         boolean inZone(double p){return Double.isFinite(p)&&p>=low&&p<=high;}
         boolean fresh(long now){return candleTime>0&&now>=candleTime&&now<=expires;}
     }
+    static boolean confirmed(Plan p,Indicators.Result higher,long now){
+        if(p==null||!p.eligible()||higher==null||higher.time<=0||higher.time>now||now-higher.time>period("4h")+60000L)return false;
+        return p.direction()*(higher.close-higher.ema20)>0&&p.direction()*(higher.ema20-higher.ema50)>0;
+    }
     static long period(String frame){return "15m".equals(frame)?900000L:"4h".equals(frame)?14400000L:"1d".equals(frame)?86400000L:3600000L;}
     static Plan evaluate(String symbol,String market,String frame,Indicators.Result r){
-        Plan p=new Plan();p.symbol=symbol;p.market=market;p.frame=frame;p.candleTime=r.time;p.expires=r.time+period(frame)+60000L;p.atr=r.atr;p.side="WAIT";p.leverage=1;
+        Plan p=new Plan();p.symbol=symbol;p.market=market;p.frame=frame;p.candleTime=r.time;p.expires=r.time+period(frame)+60000L;p.atr=r.atr;p.side="WAIT";p.leverage=1;CandlePatterns.Shape shape=CandlePatterns.detect(r.candles,r.candles==null?-1:r.candles.length-1);p.candleEvidence=shape.label+" • "+shape.context;
         if(!Double.isFinite(r.close)||r.close<=0||!Double.isFinite(r.atr)||r.atr<=0){p.reason="دامنه نوسان معتبر نیست";return p;}
         double vol=r.atr/r.close;
         if(vol<.001||vol>.08){p.reason="دامنه نوسان خارج از محدوده مدل";return p;}
@@ -33,6 +40,7 @@ final class PaperSignal {
         p.side=longOk?"LONG":"SHORT";p.entry=r.close;
         double zone=Math.min(.35*r.atr,.004*r.close);
         p.low=r.close-zone;p.high=r.close+zone;p.stop=r.close-sign*distance;p.target=r.close+sign*2.2*distance;
+        p.firstTarget=p.entry+sign*distance;
         p.leverage=FUTURES.equals(market)&&vol<=.025?2:1;
         if(p.stop<=0||p.target<=0||p.low<=0){p.side="WAIT";p.reason="سطوح معتبر نیست";return p;}
         p.reason="۴ شرط هم‌جهت؛ روند EMA، RSI، MACD و حجم. سناریوی آزمایشی، نه تضمین.";
