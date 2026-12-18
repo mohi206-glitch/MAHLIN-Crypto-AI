@@ -81,6 +81,12 @@ public class MobileLayoutTest {
             PaperStore.transact(a,ledger->PaperLedger.open(ledger,p,q,100,"MANUAL",now));
             assertEquals(1,PaperStore.load(a).open.size());a.demoTab="positions";a.render();layout(a,360,720);
             screenshot(a.root,"demo-position-360");
+            a.demoTab="robot";a.render();layout(a,320,640);screenshot(a.root,"demo-robot-320");
+            List<Indicators.Candle> candles=new ArrayList<>();double prior=99;
+            for(int i=0;i<180;i++){double close=99+Math.sin(i*.27)*1.3+i*.005;
+                candles.add(new Indicators.Candle(prior,Math.max(prior,close)+.3,Math.min(prior,close)-.3,close,1000,now-(179-i)*3600000L));prior=close;}
+            a.page="detail";a.selected="BTC";a.selectedSymbol="BTCUSDT";a.detail=Indicators.calculate(candles);a.chartFull=true;a.render();layout(a,360,720);
+            PaperSignal.Plan actual=a.displayPlan(a.detail);assertEquals(PaperStore.load(a).open.get(0).entry,actual.entry,0);assertTrue(actual.eligible());screenshot(a.root,"demo-position-chart-360");
             PaperStore.transact(a,ledger->PaperLedger.close(ledger,ledger.open.get(0).id,q,"test",now));
             assertEquals(1,PaperStore.load(a).history.size());
         }
