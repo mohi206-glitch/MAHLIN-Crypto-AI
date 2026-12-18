@@ -156,7 +156,7 @@ public class MainActivity extends Activity {
         row.addView(monogram,new LinearLayout.LayoutParams(dp(37),dp(37)));
         LinearLayout name=vertical();name.setPadding(dp(9),0,dp(4),0);
         TextView symbol=text(q.base,16,INK);symbol.setTypeface(null,Typeface.BOLD);put(name,symbol);put(name,text("USDT",10,MUTED));row.addView(name,new LinearLayout.LayoutParams(0,-2,1.05f));
-        LinearLayout value=vertical();TextView v=text(price(q.price),15,INK);v.setGravity(Gravity.RIGHT);v.setTypeface(null,Typeface.BOLD);put(value,v);TextView vol=text(volume(q.volume)+" USDT",10,MUTED);vol.setGravity(Gravity.RIGHT);put(value,vol);row.addView(value,new LinearLayout.LayoutParams(0,-2,1.5f));
+        LinearLayout value=vertical();TextView priceView=text(price(q.price),15,INK);priceView.setGravity(Gravity.RIGHT);priceView.setTypeface(null,Typeface.BOLD);put(value,priceView);TextView vol=text(volume(q.volume)+" USDT",10,MUTED);vol.setGravity(Gravity.RIGHT);put(value,vol);row.addView(value,new LinearLayout.LayoutParams(0,-2,1.5f));
         TextView change=text(p(q.change),13,q.change>0?GREEN:q.change<0?RED:MUTED);change.setGravity(Gravity.CENTER);change.setBackground(bg(q.change>0?(dark?0xff1e3d35:0xffe4f5ef):q.change<0?(dark?0xff422b33:0xfffbe9ed):SOFT,8));
         LinearLayout.LayoutParams ch=new LinearLayout.LayoutParams(dp(77),dp(33));ch.leftMargin=dp(8);row.addView(change,ch);put(c,row);
         if(!q.fresh(System.currentTimeMillis()))put(c,text("بازه آماری قدیمی یا تأییدنشده"+(q.closeTime>0?" | "+time(q.closeTime):""),12,GOLD));
