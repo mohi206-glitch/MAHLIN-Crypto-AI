@@ -2,6 +2,7 @@ package com.mahlin.crypto;
 
 import android.Manifest;
 import android.app.*;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
