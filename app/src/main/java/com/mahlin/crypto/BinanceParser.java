@@ -1,0 +1,76 @@
+package com.mahlin.crypto;
+
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import java.io.*;
+import java.util.*;
+
+final class BinanceParser {
+    static Map<String,String> active(Reader source) throws IOException {
+        Map<String,String> active=new HashMap<>();
+        JsonReader r=new JsonReader(source);
+        r.beginObject();
+        while(r.hasNext()){
+            if(!"symbols".equals(r.nextName())){r.skipValue();continue;}
+            r.beginArray();
+            while(r.hasNext()){
+                String symbol="",base="",quote="",status="";boolean spot=false;
+                r.beginObject();
+                while(r.hasNext()){
+                    switch(r.nextName()){
+                        case "symbol":symbol=r.nextString();break;
+                        case "baseAsset":base=r.nextString();break;
+                        case "quoteAsset":quote=r.nextString();break;
+                        case "status":status=r.nextString();break;
+                        case "isSpotTradingAllowed":spot=r.nextBoolean();break;
+                        default:r.skipValue();
+                    }
+                }
+                r.endObject();
+                if(spot&&"TRADING".equals(status)&&"USDT".equals(quote)&&!symbol.isEmpty()&&!base.isEmpty()){
+                    active.put(symbol,base);
+                    if(active.size()>30000)throw new IOException("Too many active symbols");
+                }
+            }
+            r.endArray();
+        }
+        r.endObject();
+        if(r.peek()!=JsonToken.END_DOCUMENT || active.isEmpty())throw new IOException("Invalid or empty exchangeInfo");
+        return active;
+    }
+    static class Ticker {
+        final String symbol,base,price; final double change,volume;
+        Ticker(String symbol,String base,String price,double change,double volume){
+            this.symbol=symbol;this.base=base;this.price=price;this.change=change;this.volume=volume;
+        }
+    }
+    static List<Ticker> tickers(Reader source,Map<String,String> active) throws IOException {
+        List<Ticker> list=new ArrayList<>();Set<String> seen=new HashSet<>();
+        JsonReader r=new JsonReader(source);r.beginArray();
+        while(r.hasNext()){
+            String symbol="",price="";double open=Double.NaN,change=Double.NaN,vol=Double.NaN;
+            r.beginObject();
+            while(r.hasNext()){
+                String name=r.nextName();
+                if(r.peek()==JsonToken.NULL){r.nextNull();continue;}
+                switch(name){
+                    case "symbol":symbol=r.nextString();break;
+                    case "lastPrice":price=r.nextString();break;
+                    case "openPrice":open=number(r.nextString());break;
+                    case "priceChangePercent":change=number(r.nextString());break;
+                    case "quoteVolume":vol=number(r.nextString());break;
+                    default:r.skipValue();
+                }
+            }
+            r.endObject();
+            String base=active.get(symbol);double last=number(price);
+            if(!Double.isFinite(change)&&Double.isFinite(open)&&open>0)change=100*(last/open-1);
+            if(base!=null&&Double.isFinite(last)&&last>0&&Double.isFinite(change)&&Double.isFinite(vol)&&vol>=0&&seen.add(symbol))
+                list.add(new Ticker(symbol,base,price,change,vol));
+        }
+        r.endArray();
+        if(r.peek()!=JsonToken.END_DOCUMENT||list.isEmpty())throw new IOException("Invalid or empty ticker response");
+        return list;
+    }
+    private static double number(String s){try{return Double.parseDouble(s);}catch(NumberFormatException e){return Double.NaN;}}
+}

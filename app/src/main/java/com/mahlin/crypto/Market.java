@@ -41,27 +41,61 @@ final class Market {
         final HashMap<String,Quote> byBase = new HashMap<>();
         long received;
     }
+    // Stream heavy catalog and ticker responses without holding the entire JSON in RAM.
+    interface ReaderParser<T>{T parse(Reader r) throws Exception;}
+    static class HttpError extends IOException {
+        final int status;
+        HttpError(int status){super("HTTP "+status);this.status=status;}
+    }
+    static class BoundedStream extends FilterInputStream {
+        long count; final long limit=128L*1024*1024;
+        BoundedStream(InputStream in){super(in);}
+        void check(int n)throws IOException{
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            if(n>0 && (count+=n)>limit)throw new IOException("Stream exceeds 128 MB");
+        }
+        @Override public int read()throws IOException{int b=in.read();check(b<0?0:1);return b;}
+        @Override public int read(byte[] b,int off,int len)throws IOException{int n=in.read(b,off,len);check(n);return n;}
+    }
+    static <T> T stream(String url,ReaderParser<T> parser) throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
+        c.setConnectTimeout(9000);c.setReadTimeout(20000);
+        c.setRequestProperty("Accept","application/json");
+        try{
+            int status=c.getResponseCode();
+            if(status!=200)throw new HttpError(status);
+            try(Reader reader=new BufferedReader(new InputStreamReader(new BoundedStream(c.getInputStream()),"UTF-8"),16384)){
+                return parser.parse(reader);
+            }
+        }finally{c.disconnect();}
+    }
+    private static volatile Map<String,String> catalog;
+    private static volatile long catalogTime;
+    static synchronized Map<String,String> activeCatalog() throws Exception{
+        long now=System.currentTimeMillis();
+        if(catalog!=null && now>=catalogTime && now-catalogTime<10*60*1000L)return catalog;
+        Map<String,String> result;
+        try{
+            result=stream(BINANCE+"exchangeInfo?permissions=SPOT&showPermissionSets=false&symbolStatus=TRADING",BinanceParser::active);
+        }catch(HttpError e){
+            if(e.status!=400)throw e;
+            result=stream(BINANCE+"exchangeInfo",BinanceParser::active);
+        }
+        catalog=Collections.unmodifiableMap(result);catalogTime=System.currentTimeMillis();
+        return catalog;
+    }
     static Snapshot binance() throws Exception {
-        JSONArray symbols = new JSONObject(get(BINANCE+"exchangeInfo")).getJSONArray("symbols");
-        Map<String,String> active = new HashMap<>();
-        for(int i=0;i<symbols.length();i++){
-            JSONObject o=symbols.getJSONObject(i);
-            if("TRADING".equals(o.optString("status")) && "USDT".equals(o.optString("quoteAsset")) &&
-               o.optBoolean("isSpotTradingAllowed")) active.put(o.getString("symbol"),o.getString("baseAsset"));
-        }
-        JSONArray arr=new JSONArray(get(BINANCE+"ticker/24hr"));
+        final Map<String,String> active;
+        try{active=activeCatalog();}catch(Exception e){throw new IOException("exchangeInfo: "+e.getMessage(),e);}
+        List<BinanceParser.Ticker> tickers;
+        try{
+            try{tickers=stream(BINANCE+"ticker/24hr?type=MINI&symbolStatus=TRADING",r->BinanceParser.tickers(r,active));}
+            catch(HttpError e){if(e.status!=400)throw e;tickers=stream(BINANCE+"ticker/24hr",r->BinanceParser.tickers(r,active));}
+        }catch(Exception e){throw new IOException("ticker/24hr: "+e.getMessage(),e);}
         Snapshot s=new Snapshot();
-        for(int i=0;i<arr.length();i++){
-            JSONObject o=arr.getJSONObject(i);
-            String symbol=o.getString("symbol"),base=active.get(symbol);
-            if(base==null) continue;
-            double change=o.optDouble("priceChangePercent",Double.NaN),vol=o.optDouble("quoteVolume",Double.NaN);
-            String price=o.optString("lastPrice","");
-            try { if(!Double.isFinite(change)||!Double.isFinite(vol)||vol<0||!(Double.parseDouble(price)>0)) continue; }
-            catch(NumberFormatException e){continue;}
-            Quote q=new Quote(symbol,base,price,change,vol);s.rows.add(q);s.byBase.put(base,q);
+        for(BinanceParser.Ticker t:tickers){
+            Quote q=new Quote(t.symbol,t.base,t.price,t.change,t.volume);s.rows.add(q);s.byBase.put(q.base,q);
         }
-        if(s.rows.isEmpty())throw new IOException("No active market data");
         s.received=System.currentTimeMillis();return s;
     }
     static class TabMarket {

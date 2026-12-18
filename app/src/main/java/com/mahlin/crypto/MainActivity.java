@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         LinearLayout brand=horizontal();brand.setGravity(Gravity.CENTER_VERTICAL);
         title=text("MAHLIN Crypto AI",23,GOLD);title.setTypeface(null,Typeface.BOLD);
         brand.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=text("۲.۰",14,MUTED);brand.addView(version);root.addView(brand);
+        TextView version=text("۲.۱",14,MUTED);brand.addView(version);root.addView(brand);
         status=text("در حال اتصال...",12,MUTED);root.addView(status);
         nav=horizontal();root.addView(nav);makeNav();
         scroll=new ScrollView(this);scroll.setFillViewport(false);
