@@ -602,15 +602,24 @@ public class MainActivity extends Activity {
         detailBack="demo";selected=PaperMarket.base(p.symbol);selectedSymbol=p.symbol;detailFuture=PaperSignal.FUTURES.equals(p.market);
         frame=p.frame;frameResults.clear();frameErrors.clear();chartSub="Volume";detailTab="chart";chartFull=false;chartState=new CandleChart.State();page="detail";detail=null;detailError="";scroll.scrollTo(0,0);loadDetail();
     }
-    void runDemoCycle(){
+    void checkNow(){
+        if(demoScanning)return;
+        // The manual action never enables automatic entries.
+        manualPositions="";
+        scanDemo(true);
+        runDemoCycle(false);
+    }
+    void runDemoCycle(){runDemoCycle(true);}
+    void runDemoCycle(boolean allowNew){
         if(demoCycling||isDestroyed()||isFinishing())return;
         PaperLedger.Account a;
         try{a=PaperStore.load(this);}catch(Exception e){demoError="دفتر دمو قابل خواندن نیست";if(page.equals("demo"))render();return;}
-        if(a.open.isEmpty()&&!a.auto){if(page.equals("demo"))demoToast("برای بررسی، ابتدا پوزیشن باز کن یا ربات دمو را فعال کن.");return;}
+        if(a.open.isEmpty()&&(!allowNew||!a.auto))return;
         demoCycling=true;
         exec.execute(()->{
-            String result=PaperEngine.cycle(this,true);
+            String result=PaperEngine.cycle(this,allowNew);
             handler.post(()->{if(isDestroyed())return;demoCycling=false;
+                if(!allowNew){manualPositions=result;if(positionStatus!=null)positionStatus.setText(result);}
                 PaperJob.cancelIfIdle(this);
                 if(page.equals("demo")&&(getCurrentFocus()==null||!(getCurrentFocus() instanceof EditText)))render();
                 else if(page.equals("detail")&&detail!=null&&!displayedPosition.equals(positionFingerprint(chartPosition())))render();
@@ -693,28 +702,45 @@ public class MainActivity extends Activity {
         }
         put(parent,row);
     }
+    Future<?> scanTask;
+    String manualPositions="";
+    TextView positionStatus;
+    List<String> scanSymbols()throws Exception{return SpotScan.universe();}
+    PaperSignal.Plan analyzeSymbol(String sym,String market,int choice)throws Exception{
+        return SpotScan.analyze(sym,market,choice);
+    }
+    void stopManualScan(){
+        ++demoScanRequest;
+        if(scanTask!=null)scanTask.cancel(true);
+        demoScanning=false;
+        progress="اسکن متوقف شد • "+demoPlans.size()+" نتیجه";
+        render();
+    }
     void scanDemo(boolean all){
         if(demoScanning)return;
         final String market=demoMarket,raw=demoSymbol;
         final int choice=lev;
         demoScanning=true;demoError="";final long request=++demoScanRequest;
         demoPlans.clear();demoPrices.clear();onlyRed=false;scanPage=0;progress="دریافت بازار اسپات توبیت…";root.requestFocus();render();
-        exec.execute(()->{
-            int failed=0,done=0,total=0;
+        scanTask=exec.submit(()->{
+            int failed=0,done=0,total=0,signals=0;
             String error="";
             ExecutorService pool=Executors.newFixedThreadPool(3);
             try{
-                List<String> symbols=all?SpotScan.universe():Collections.singletonList(PaperMarket.symbol(raw));
+                List<String> symbols=all?scanSymbols():Collections.singletonList(PaperMarket.symbol(raw));
                 total=symbols.size();
+                if(total==0)throw new java.io.IOException("No symbols");
+                String start="در حال بررسی "+total+" نماد • "+demoLabel(market);
+                handler.post(()->{if(request==demoScanRequest&&!isDestroyed()){progress=start;if(progressView!=null)progressView.setText(start);}});
                 CompletionService<PaperSignal.Plan> queue=new ExecutorCompletionService<>(pool);
                 for(String sym:symbols)queue.submit(()->{
                     Thread.sleep(300);
-                    return SpotScan.analyze(sym,market,choice);
+                    return analyzeSymbol(sym,market,choice);
                 });
                 while(done<total){
                     Future<PaperSignal.Plan> task=queue.take();done++;
                     try{
-                        PaperSignal.Plan plan=task.get();
+                        PaperSignal.Plan plan=task.get();if(plan.eligible())signals++;
                         PaperMarket.Price q=null;
                         if(!all||plan.eligible())try{q=PaperMarket.quote(plan.symbol,market);}catch(Exception ignored){}
                         PaperMarket.Price quote=q;
@@ -725,7 +751,7 @@ public class MainActivity extends Activity {
                             if(quote!=null)demoPrices.put(quote.key(),quote);
                         });
                     }catch(ExecutionException e){failed++;if(!all)error=message(e);}
-                    String line="اسکن اسپات "+done+" / "+total+" • ناموفق "+failed;
+                    String line="بررسی "+done+" از "+total+" • سیگنال "+signals+" • ناموفق "+failed;
                     int count=done;
                     handler.post(()->{
                         if(isDestroyed()||request!=demoScanRequest)return;
@@ -735,7 +761,7 @@ public class MainActivity extends Activity {
                 }
             }catch(Exception e){error=message(e);}
             finally{pool.shutdownNow();}
-            String result=error.isEmpty()?"پایان اسکن • "+(done-failed)+" از "+total+" • داده ناکافی یا خطا "+failed:error;
+            String result=clock(System.currentTimeMillis())+" • "+(error.isEmpty()?"تحلیل موفق "+(done-failed)+" از "+total+" • سیگنال "+signals+" • داده ناکافی یا خطا "+failed:"بررسی ناموفق • "+error);
             handler.post(()->{if(request!=demoScanRequest||isDestroyed())return;demoScanning=false;progress=result;if(page.equals("demo"))render();});
         });
     }
@@ -807,7 +833,7 @@ public class MainActivity extends Activity {
         note("هر خروج جزئی یک رکورد است، نه یک معامله مستقل؛ حداکثر ۲۰۰ خروج ذخیره می‌شود."+(r.truncated?" تاریخچه قدیمی‌تر ممکن است ناقص باشد.":"")+" این گزارش توصیفی و بدون پیش‌بینی است.");
     }
     void showDemo(){
-        demoPriceViews.clear();
+        demoPriceViews.clear();progressView=null;positionStatus=null;
         heading("حساب دمو • Toobit");
         PaperLedger.Account a;
         try{a=PaperStore.load(this);}catch(Exception e){note("دفتر دمو قابل خواندن نیست؛ جهت جلوگیری از از دست رفتن تاریخچه بازنشانی خودکار انجام نشد.");return;}
@@ -862,8 +888,16 @@ public class MainActivity extends Activity {
         metric(autoCard,"ریسک باز تخمینی",n(a.openRisk())+" / "+n(a.equity()*PaperLedger.MAX_PORTFOLIO_RISK)+" USDT",MUTED);
         metric(autoCard,"زیان بسته‌شده امروز (UTC)",n(a.dayLoss)+" / "+n(PaperLedger.dailyLimit(a))+" USDT",a.dayLoss>=PaperLedger.dailyLimit(a)?RED:INK);
         String pause=PaperLedger.autoBlock(a,now);if(!pause.isEmpty())put(autoCard,text(pause,13,RED));else if(a.auto&&a.autoPause!=null&&!a.autoPause.isEmpty())put(autoCard,text("آخرین رد ورود: "+a.autoPause,12,MUTED));
-        put(autoCard,text("آخرین بررسی: "+(a.lastCycle>0?time(a.lastCycle):"—")+" • "+a.lastStatus,12,MUTED));
-        Button cycle=btn(demoCycling?"بررسی در حال اجرا":"بررسی اکنون",this::runDemoCycle);cycle.setEnabled(!demoCycling);put(autoCard,cycle);
+        put(autoCard,text("پایش دوره‌ای • "+(a.lastCycle>0?clock(a.lastCycle):"—")+" • "+a.lastStatus,12,MUTED));
+        positionStatus=text(manualPositions,12,MUTED);put(autoCard,positionStatus);
+        progressView=text(progress.isEmpty()?"اسکن دستی بازار برای "+demoLabel(demoMarket)+" • بدون ورود خودکار":progress,14,GOLD);
+        put(autoCard,progressView);
+        if(demoScanning)put(autoCard,btn("توقف اسکن دستی",this::stopManualScan));
+        else put(autoCard,btn("بررسی اکنون",this::checkNow));
+        if(demoScanning||!demoPlans.isEmpty())put(autoCard,btn("مشاهده نتیجه در فرصت‌ها",()->{
+            demoTab="opportunities";scroll.scrollTo(0,0);render();
+            scroll.post(()->{if(progressView!=null&&demoTab.equals("opportunities"))scroll.scrollTo(0,progressView.getTop());});
+        }));
         note("ربات با اعلان پایدار تقریباً هر ۳۰ ثانیه قیمت را بررسی می‌کند؛ اسکن مرحله‌ای کل بازار در هر چرخه. در صورت توقف سرویس، بررسی جایگزین هر ۱۵ دقیقه یا بیشتر. قطع اینترنت و محدودیت باتری ممکن است باعث تأخیر شوند. خاموش کردن ربات ورود جدید را متوقف می‌کند؛ پوزیشن‌های قبلی بسته نمی‌شوند.");
         return;
         }
@@ -910,7 +944,7 @@ public class MainActivity extends Activity {
         manage.setOnCheckedChangeListener((btn,x)->{demoManaged=x;WatchSettings.prefs(this).edit().putBoolean("demoManaged",x).apply();});
         note("مارجین هر پوزیشن ۱۰ تا ۱۰۰۰؛ کارمزد ۰٫۱٪ و لغزش ۰٫۰۵٪ هر سمت فرضی است.");
         LinearLayout scan=horizontal();Button one=btn(demoScanning?"در حال تحلیل…":"تحلیل نماد",()->scanDemo(false));one.setEnabled(!demoScanning);scan.addView(one,new LinearLayout.LayoutParams(0,-2,1));Button all=btn("اسکن کل اسپات",()->scanDemo(true));all.setEnabled(!demoScanning);LinearLayout.LayoutParams al=new LinearLayout.LayoutParams(0,-2,1);al.leftMargin=dp(4);scan.addView(all,al);put(body,scan);
-        progressView=text(progress,13,MUTED);put(body,progressView);
+        progressView=text(progress,13,MUTED);put(body,progressView);if(demoScanning)put(body,btn("توقف اسکن دستی",this::stopManualScan));
         ArrayList<PaperSignal.Plan> ranked=new ArrayList<>(demoPlans.values());
         if(!demoPlans.isEmpty()){
             Switch red=new Switch(this);red.setText("فقط هفته‌های قرمز");red.setTextColor(INK);red.setChecked(onlyRed);put(body,red);

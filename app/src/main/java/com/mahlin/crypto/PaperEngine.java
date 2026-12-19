@@ -8,7 +8,7 @@ final class PaperEngine {
     private static final AtomicBoolean RUNNING=new AtomicBoolean();
     static String cycle(Context c,boolean allowNew){
         if(!RUNNING.compareAndSet(false,true))return "بررسی دیگری در حال اجراست";
-        int closed=0,opened=0,failed=0,examined=0;
+        int closed=0,opened=0,failed=0,examined=0,priced=0;
         try{
             PaperLedger.Account initial=PaperStore.load(c);
             long deadline=android.os.SystemClock.elapsedRealtime()+75000L;
@@ -16,7 +16,7 @@ final class PaperEngine {
             for(PaperLedger.Position p:initial.open){
                 if(Thread.currentThread().isInterrupted()||android.os.SystemClock.elapsedRealtime()>deadline)break;
                 if(!checked.add(p.key()))continue;
-                try{PaperMarket.Price q=PaperMarket.quote(p.symbol,p.market);if(Thread.currentThread().isInterrupted())break;closed+=PaperStore.transact(c,a->PaperLedger.mark(a,q,System.currentTimeMillis()));}
+                try{PaperMarket.Price q=PaperMarket.quote(p.symbol,p.market);if(Thread.currentThread().isInterrupted())break;closed+=PaperStore.transact(c,a->PaperLedger.mark(a,q,System.currentTimeMillis()));priced++;}
                 catch(Exception e){failed++;}
             }
             PaperLedger.Account latest=PaperStore.load(c);
@@ -45,7 +45,7 @@ final class PaperEngine {
                 }
                 final int countFinal=visited;PaperStore.transact(c,a->{a.scanOffset=(a.scanOffset+countFinal)%Math.max(1,watch.size());a.lastScan=System.currentTimeMillis();return null;});
             }
-            final String result="بررسی: "+examined+" | بازشدن: "+opened+" | خروج: "+closed+" | خطا: "+failed;
+            final String result="قیمت پوزیشن‌ها "+priced+" از "+initial.open.size()+(allowNew&&latest.auto?" | تحلیل خودکار "+examined:"")+" | بازشدن: "+opened+" | خروج: "+closed+" | خطا: "+failed;
             PaperStore.transact(c,a->{a.lastCycle=System.currentTimeMillis();a.lastStatus=result;PaperLedger.rollDay(a,System.currentTimeMillis());String halt=PaperLedger.autoBlock(a,System.currentTimeMillis());if(!halt.isEmpty())a.autoPause=halt;else if(a.auto&&a.autoPause!=null&&a.autoPause.startsWith("توقف ورود"))a.autoPause="";if(a.auto&&System.currentTimeMillis()>=a.autoUntil)a.auto=false;return null;});
             return result;
         }catch(Exception e){return "بررسی دمو ناموفق: "+MainActivity.message(e);}

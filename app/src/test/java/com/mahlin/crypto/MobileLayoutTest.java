@@ -24,6 +24,10 @@ import static org.junit.Assert.*;
 public class MobileLayoutTest {
     public static class TestActivity extends MainActivity {
         @Override void paintStream(){}
+        @Override List<String> scanSymbols(){return java.util.Collections.singletonList("BTCUSDT");}
+        @Override PaperSignal.Plan analyzeSymbol(String s,String market,int leverage){
+            return PaperSignal.evaluate(s,market,"1h",PaperTradingTest.indicators(false));
+        }
         int calls; @Override void refreshToobit(){calls++;}
         @Override void refreshTab(){}
         @Override void loadDetail(){}
@@ -149,6 +153,23 @@ public class MobileLayoutTest {
                 assertFalse(found.isEmpty());
             }
             screenshot(a.root,"market-refresh");
+        }
+    }
+
+    @Test public void manualCheckWithoutRobotOrPosition() throws Exception {
+        try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
+            TestActivity a=c.get();a.demoTab="robot";a.demoMarket=PaperSignal.SPOT;a.page="demo";a.render();
+            ArrayList<View> found=new ArrayList<>();
+            a.body.findViewsWithText(found,"بررسی اکنون",View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(1,found.size());assertTrue(found.get(0).performClick());
+            assertTrue(a.demoScanning);assertNotNull(a.progressView);
+            a.scanTask.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertFalse(a.demoScanning);assertEquals(1,a.demoPlans.size());
+            assertTrue(a.progressView.getText().toString().contains("1 از 1"));
+            assertFalse(PaperStore.load(a).auto);assertTrue(PaperStore.load(a).open.isEmpty());
+            found.clear();a.body.findViewsWithText(found,"مشاهده نتیجه در فرصت‌ها",View.FIND_VIEWS_WITH_TEXT);
+            assertTrue(found.get(0).performClick());assertEquals("opportunities",a.demoTab);
         }
     }
 }
