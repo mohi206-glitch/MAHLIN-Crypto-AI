@@ -43,7 +43,36 @@ public class MainActivity extends Activity {
         }
         handler.postDelayed(this,30000);
     }};
+    final LiveFeed stream=new LiveFeed();
+    interface PaintTick{void update(LiveFeed.Tick t,boolean fresh);}
+    static final class Binding{
+        final View view;final PaintTick paint;
+        Binding(View view,PaintTick paint){this.view=view;this.paint=paint;}
+    }
+    final Map<String,Binding> bindings=new LinkedHashMap<>();
+    void bind(String id,View v,PaintTick paint){bindings.put(id,new Binding(v,paint));}
+    void liveLine(LinearLayout parent,String id){
+        TextView line=text(auto?"در انتظار قیمت زنده":"دریافت خودکار خاموش",13,MUTED);put(parent,line);
+        bind(id,line,(t,fresh)->{
+            line.setTextColor(fresh?GREEN:MUTED);
+            line.setText(fresh?"● زنده  "+val(t.price)+"  • "+clock(t.time):"قیمت زنده در دسترس نیست");
+        });
+    }
+    void paintStream(){
+        if(!foreground||!auto||bindings.isEmpty()){stream.stop();return;}
+        Set<String> visible=new LinkedHashSet<>();
+        Rect rect=new Rect();
+        for(Map.Entry<String,Binding> e:bindings.entrySet())
+            if(e.getValue().view.getGlobalVisibleRect(rect))visible.add(e.getKey());
+        stream.sync(visible);
+        long now=System.currentTimeMillis();
+        for(String id:visible){
+            LiveFeed.Tick t=stream.get(id);
+            bindings.get(id).paint.update(t,t!=null&&t.fresh(now));
+        }
+    }
     final Runnable chartClock=new Runnable(){public void run(){
+        paintStream();
         if(foreground&&page.equals("detail")&&candleCountdown!=null&&detail!=null)candleCountdown.setText(candleTimer(detail));
         handler.postDelayed(this,1000);
     }};
@@ -128,7 +157,7 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("page",page);b.putString("selected",selected);b.putString("symbol",selectedSymbol);b.putString("frame",frame);b.putString("back",detailBack);b.putString("detailTab",detailTab);b.putBoolean("detailFuture",detailFuture);b.putString("demoMarket",demoMarket);b.putString("demoTab",demoTab);b.putString("demoSymbol",demoSymbol);b.putDouble("demoMargin",demoMargin);b.putInt("robotHours",robotHours);b.putDouble("demoRisk",demoRisk);b.putBoolean("demoManaged",demoManaged);b.putBoolean("robotManaged",robotManaged);b.putBoolean("robotConfirm",robotConfirm);b.putBoolean("chartFull",chartFull);b.putString("chartSub",chartSub);b.putBoolean("boll",boll);b.putBoolean("ema",emaOverlay);b.putBoolean("levels",levelOverlay);b.putString("query",query);b.putString("sort",sort);b.putString("tabQuery",tabQuery);b.putInt("tabQuoteMode",tabQuoteMode);b.putInt("visible",chartState.visible);b.putInt("end",chartState.end);b.putInt("chosen",chartState.chosen);
     }
-    @Override protected void onStop(){foreground=false;handler.removeCallbacks(tick);super.onStop();}
+    @Override protected void onStop(){foreground=false;stream.stop();handler.removeCallbacks(tick);super.onStop();}
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);prices.shutdownNow();exec.shutdownNow();super.onDestroy();}
     int dp(float x){return (int)(getResources().getDisplayMetrics().density*x+.5f);}
     LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
@@ -171,7 +200,7 @@ public class MainActivity extends Activity {
         int y=scroll.getScrollY();boolean full=page.equals("detail")&&chartFull;
         boolean detailPage=page.equals("detail");brand.setVisibility(detailPage?View.GONE:View.VISIBLE);status.setVisibility(detailPage||page.equals("demo")||page.equals("tab")?View.GONE:View.VISIBLE);nav.setVisibility(full?View.GONE:View.VISIBLE);
         root.setPadding(full?dp(3):dp(12),full?dp(2):dp(8),full?dp(3):dp(12),dp(4));body.setPadding(0,dp(4),0,dp(14));chartView=null;candleCountdown=null;
-        makeNav();body.removeAllViews();marketSearch=null;marketUpdate=null;marketRefresh=null;marketError=null;
+        bindings.clear();makeNav();body.removeAllViews();marketSearch=null;marketUpdate=null;marketRefresh=null;marketError=null;
         updateStatus();
         switch(page){case "market": showMarket();break;case "tab":showTab();break;case "demo":showDemo();break;case "detail":showDetail();break;case "alerts":showAlerts();break;default:showWatch();}
         if(y>0&&!full)scroll.post(()->scroll.scrollTo(0,y));
@@ -251,8 +280,18 @@ public class MainActivity extends Activity {
         TextView vol=text("حجم: "+volume(q.volume)+" USDT",12,MUTED);meta.addView(vol,new LinearLayout.LayoutParams(0,-2,1));
         TextView change=text(p(q.change),13,q.change>0?GREEN:q.change<0?RED:MUTED);change.setGravity(Gravity.CENTER);change.setPadding(dp(9),dp(5),dp(9),dp(5));change.setBackground(bg(q.change>0?(dark?0xff1e3d35:0xffe4f5ef):q.change<0?(dark?0xff422b33:0xfffbe9ed):SOFT,8));
         meta.addView(change,new LinearLayout.LayoutParams(-2,-2));put(c,meta);
-        if(q.fresh(System.currentTimeMillis()))put(c,text("آخرین معامله • "+clock(q.closeTime),11,MUTED));
-        else put(c,text("بازه آماری قدیمی یا تأییدنشده"+(q.closeTime>0?" | "+time(q.closeTime):""),12,GOLD));
+        TextView stamp=text("آخرین معامله • "+clock(q.closeTime),11,MUTED);put(c,stamp);
+        if(!q.fresh(System.currentTimeMillis())){stamp.setText("قیمت قدیمی • "+time(q.closeTime));stamp.setTextColor(GOLD);}
+        long[] shown={q.closeTime};
+        bind(q.symbol,c,(t,fresh)->{
+            boolean live=fresh&&t.time>=shown[0];
+            if(live){
+                shown[0]=t.time;priceView.setText(val(t.price));
+                c.setContentDescription(q.base+" "+val(t.price)+" USDT");
+            }
+            stamp.setTextColor(live?GREEN:MUTED);
+            stamp.setText((live?"● زنده • ":System.currentTimeMillis()-shown[0]>180000?"قدیمی • ":"آخرین معامله • ")+clock(shown[0]));
+        });
         if(watch&&q.fresh(System.currentTimeMillis())&&q.change<=-WatchSettings.drop(this))put(c,text("هشدار: افت ۲۴ ساعته از آستانه انتخابی",12,RED));
         c.setOnClickListener(v->openDetail(q));c.setContentDescription(q.base+" "+q.price+" USDT "+p(q.change)+" تحلیل");
     }
@@ -260,15 +299,15 @@ public class MainActivity extends Activity {
         heading("اسکن بازار اسپات | USDT");
         marketRefresh=btn(toobitLoading?"در حال دریافت...":"به‌روزرسانی بازار",this::refreshToobit);marketRefresh.setEnabled(!toobitLoading);put(body,marketRefresh);
         marketError=text(toobitError.isEmpty()?"":"خطای توبیت: "+toobitError,13,GOLD);marketError.setVisibility(toobitError.isEmpty()?View.GONE:View.VISIBLE);put(body,marketError);
-        Switch live=new Switch(this);live.setText("دریافت خودکار هر ۱۵ ثانیه");live.setTextColor(INK);live.setChecked(auto);put(body,live);
-        live.setOnCheckedChangeListener((b,x)->{auto=x;WatchSettings.prefs(this).edit().putBoolean("auto",x).apply();updateStatus();if(x)refreshToobit();});
+        Switch live=new Switch(this);live.setText("قیمت زنده • آمار بازار هر ۱۵ ثانیه");live.setTextColor(INK);live.setChecked(auto);put(body,live);
+        live.setOnCheckedChangeListener((b,x)->{auto=x;WatchSettings.prefs(this).edit().putBoolean("auto",x).apply();updateStatus();if(x)refreshToobit();else{stream.stop();render();}});
         note("تغییر و حجم معاملات در ۲۴ ساعت گذشته");
         Switch liquidity=new Switch(this);liquidity.setText("فقط حجم ۲۴ساعته ≥ ۱ میلیون تتر");liquidity.setTextColor(INK);liquidity.setChecked(liquidOnly);put(body,liquidity);
         liquidity.setOnCheckedChangeListener((b,x)->{liquidOnly=x;marketLimit=40;if(marketUpdate!=null)marketUpdate.run();});
         LinearLayout controls=horizontal();option(controls,"حجم",sort.equals("volume"),()->{sort="volume";marketLimit=40;render();});option(controls,"رشد",sort.equals("gain"),()->{sort="gain";marketLimit=40;render();});option(controls,"افت",sort.equals("loss"),()->{sort="loss";marketLimit=40;render();});put(body,controls);
         EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setHint("جستجوی ارز، مثلاً SOL");search.setBackground(bg(PANEL,12));search.setPadding(dp(13),dp(10),dp(13),dp(10));search.setText(query);put(body,search);marketSearch=search;
         LinearLayout results=vertical();put(body,results); Runnable update=()->{
-            results.removeAllViews();if(snapshot==null)return;
+            bindings.clear();results.removeAllViews();if(snapshot==null)return;
             ArrayList<Market.Quote> list=new ArrayList<>(snapshot.rows);
             if(sort.equals("gain"))list.sort((a,b)->Double.compare(b.change,a.change));
             else if(sort.equals("loss"))list.sort((a,b)->Double.compare(a.change,b.change));
@@ -294,6 +333,7 @@ public class MainActivity extends Activity {
         }
         Button back=btn(chartFull?"خروج از تمام‌صفحه":"بازگشت",()->{if(chartFull){chartFull=false;scroll.scrollTo(0,0);render();}else go(detailBack);});head.addView(back,new LinearLayout.LayoutParams(-2,-2));put(body,head);
         if(!chartFull){
+            liveLine(body,detailFuture?PaperMarket.contract(selectedSymbol):selectedSymbol);
             note(detailFuture?"توبیت فیوچرز • کندل معاملاتی بسته‌شده":"توبیت اسپات • کندل‌های بسته‌شده");
             LinearLayout tabs=horizontal();option(tabs,"نمودار",detailTab.equals("chart"),()->{detailTab="chart";scroll.scrollTo(0,0);render();});
             option(tabs,"تحلیل",detailTab.equals("analysis"),()->{detailTab="analysis";scroll.scrollTo(0,0);render();});put(body,tabs);
@@ -589,6 +629,7 @@ public class MainActivity extends Activity {
                 if(!verified.eligible()||!verified.side.equals(plan.side)||!plan.fresh(System.currentTimeMillis()))
                     throw new IllegalArgumentException("سیگنال اسپات در بررسی مجدد تأیید نشد");
                 PaperMarket.Price q=PaperMarket.quote(plan.symbol,plan.market);
+                if(!q.entryFresh(System.currentTimeMillis()))throw new IllegalArgumentException("قیمت تازه نیست؛ ورود انجام نشد");
                 if(!plan.inZone(q.price))throw new IllegalArgumentException("قیمت از محدوده نمایش داده شده خارج شد");
                 PaperLedger.Position p=PaperStore.transact(this,a->PaperLedger.open(a,verified,q,margin,risk,"MANUAL",managed,System.currentTimeMillis()));
                 boolean ok=false;try{ok=PaperJob.schedule(this);}catch(Exception ignored){}final boolean scheduled=ok;
@@ -832,6 +873,11 @@ public class MainActivity extends Activity {
             if(a.open.isEmpty())note("پوزیشن بازی وجود ندارد؛ از فرصت‌ها یا نمودار شروع کن.");
             for(PaperLedger.Position p:a.open){
                 LinearLayout c=card(body);put(c,text(p.symbol+"  |  "+p.side+"  "+p.leverage+"x",18,INK));put(c,text(demoLabel(p.market)+" • "+(p.source.equals("AUTO")?"ربات":"دستی")+" • "+time(p.opened),12,MUTED));
+                TextView current=text("قیمت زنده",13,MUTED);put(c,current);
+                bind(LiveFeed.id(p.symbol,p.market),current,(t,live)->{
+                    current.setTextColor(live?GREEN:MUTED);
+                    current.setText(live?"● زنده  "+val(t.price)+" • خالص تقریبی "+n(p.netAt(t.price))+" USDT":"در انتظار قیمت زنده");
+                });
                 double pnl=p.netAt(p.lastPrice);
                 metric(c,"سود/زیان تخمینی",n(pnl)+" USDT",pnl>=0?GREEN:RED);
                 metric(c,"قیمت ورود",val(p.entry),INK);metric(c,"آخرین قیمت مرجع",val(p.lastPrice),INK);metric(c,"زمان قیمت",time(p.lastTime),MUTED);
@@ -884,6 +930,7 @@ public class MainActivity extends Activity {
             TextView title=text(p.symbol+"  •  "+signalLabel(p),17,p.eligible()?GOLD:INK);title.setTypeface(null,Typeface.BOLD);put(c,title);
             if(!p.eligible())put(c,text(p.confirmation,12,p.redWeek?RED:MUTED));
             PaperMarket.Price q=demoPrices.get(p.market+":"+p.symbol);
+            liveLine(c,LiveFeed.id(p.symbol,p.market));
             TextView quoteView=text(demoQuoteLabel(p,q),13,MUTED);put(c,quoteView);demoPriceViews.put(p.market+":"+p.symbol,quoteView);
             put(c,text(p.score+"/4 شرط  |  "+p.reason,13,MUTED));if(p.candleEvidence!=null&&!p.candleEvidence.isEmpty())put(c,text("کندل: "+p.candleEvidence,12,MUTED));levels(c,p);
             LinearLayout actions=horizontal();option(actions,"نمودار",false,()->openDemoChart(p));
@@ -894,7 +941,7 @@ public class MainActivity extends Activity {
     void showAlerts(){
         heading("پایش ریسک و تنظیمات");LinearLayout c=card(body);
         Switch theme=new Switch(this);theme.setText("حالت تیره");theme.setTextColor(INK);theme.setChecked(dark);put(c,theme);theme.setOnCheckedChangeListener((b,x)->{WatchSettings.prefs(this).edit().putBoolean("dark",x).apply();recreate();});
-        Switch sw=new Switch(this);sw.setText("به‌روزرسانی خودکار در صفحه بازار • ۱۵ ثانیه");sw.setTextColor(INK);sw.setChecked(auto);put(c,sw);sw.setOnCheckedChangeListener((b,x)->{auto=x;WatchSettings.prefs(this).edit().putBoolean("auto",x).apply();});
+        Switch sw=new Switch(this);sw.setText("قیمت زنده و به‌روزرسانی خودکار بازار");sw.setTextColor(INK);sw.setChecked(auto);put(c,sw);sw.setOnCheckedChangeListener((b,x)->{auto=x;WatchSettings.prefs(this).edit().putBoolean("auto",x).apply();});
         Switch alerts=new Switch(this);alerts.setText("هشدار پس‌زمینه ارزهای منتخب ("+WatchSettings.watch(this).size()+")");alerts.setTextColor(INK);alerts.setChecked(WatchSettings.prefs(this).getBoolean("risk",false));put(c,alerts);
         alerts.setOnCheckedChangeListener((b,x)->{if(x&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},72);return;}setAlerts(x);});
         heading("آستانه افت ۲۴ ساعته");

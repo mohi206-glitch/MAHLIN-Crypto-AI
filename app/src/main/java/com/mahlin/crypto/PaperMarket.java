@@ -11,6 +11,7 @@ final class PaperMarket {
         int maxLev=5; TreeMap<Long,Double> settlements=new TreeMap<>();
         Price(String symbol,String market,double price,long time){this.symbol=symbol;this.market=market;this.price=price;this.time=time;}
         boolean fresh(long now){return Double.isFinite(price)&&price>0&&time>0&&now-time<=120000L&&time-now<=60000L;}
+        boolean entryFresh(long now){return fresh(now)&&now-time<=10000L&&time-now<=2000L;}
         String key(){return market+":"+symbol;}
     }
     static String symbol(String raw){

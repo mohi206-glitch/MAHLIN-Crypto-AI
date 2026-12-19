@@ -23,6 +23,7 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MobileLayoutTest {
     public static class TestActivity extends MainActivity {
+        @Override void paintStream(){}
         int calls; @Override void refreshToobit(){calls++;}
         @Override void refreshTab(){}
         @Override void loadDetail(){}

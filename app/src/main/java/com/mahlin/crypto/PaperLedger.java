@@ -108,7 +108,7 @@ final class PaperLedger {
         return open(a,p,q,margin,0,source,true,now);
     }
     static Position open(Account a,PaperSignal.Plan p,PaperMarket.Price q,double maxMargin,double percent,String source,boolean managed,long now){
-        if(p==null||q==null||!p.eligible()||!p.fresh(now)||!q.fresh(now)||!p.inZone(q.price)||!q.symbol.equals(p.symbol)||!q.market.equals(p.market))throw new IllegalArgumentException("قیمت یا سناریو معتبر نیست یا خارج از محدوده ورود است");
+        if(p==null||q==null||!p.eligible()||!p.fresh(now)||!q.entryFresh(now)||!p.inZone(q.price)||!q.symbol.equals(p.symbol)||!q.market.equals(p.market))throw new IllegalArgumentException("قیمت یا سناریو معتبر نیست یا خارج از محدوده ورود است");
         if(!(PaperSignal.SPOT.equals(p.market)||PaperSignal.FUTURES.equals(p.market))||p.leverage<1||p.leverage>5||p.leverage>q.maxLev||(PaperSignal.SPOT.equals(p.market)&&(!"LONG".equals(p.side)||p.leverage!=1)))throw new IllegalArgumentException("نوع پوزیشن نامعتبر");
         if(a.open.size()>=5)throw new IllegalArgumentException("حداکثر ۵ پوزیشن باز");
         if(a.used.contains(p.id()))throw new IllegalArgumentException("این سیگنال قبلاً استفاده شده");
