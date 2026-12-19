@@ -75,10 +75,28 @@ public class MainActivity extends Activity {
     Indicators.Result detail; long detailRequest;
     boolean foreground, auto=true;
     int tabQuoteMode=0;
+    static final long REFRESH_MS=15000L;
+    final ExecutorService prices=Executors.newSingleThreadExecutor();
+    long lastTabTick;
     final Runnable tick=new Runnable(){public void run(){
-        if(foreground){updateStatus();if(auto && ("watch".equals(page)||"market".equals(page))) refreshToobit();else if(page.equals("alerts"))render();else if(page.equals("tab")&&auto&&!tabVisible.isEmpty())fetchTabPage(false);}
-        handler.postDelayed(this,60000);
+        if(foreground&&!isDestroyed()){
+            updateStatus();
+            if(auto&&("watch".equals(page)||"market".equals(page)))refreshToobit();
+            else if(auto&&page.equals("detail")&&detail!=null&&!detailLoading&&
+                    System.currentTimeMillis()>detail.time+PaperSignal.period(frame)+1500)loadDetail();
+            else if(SystemClock.elapsedRealtime()-lastTabTick>=60000L){
+                lastTabTick=SystemClock.elapsedRealtime();
+                if(page.equals("alerts"))render();
+                else if(page.equals("tab")&&auto&&!tabVisible.isEmpty())fetchTabPage(false);
+            }
+        }
+        handler.postDelayed(this,REFRESH_MS);
     }};
+    static String clock(long t){return new java.text.SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(t));}
+    boolean needsPrices(){
+        return snapshot==null||!toobitError.isEmpty()||!snapshot.fresh(System.currentTimeMillis())||
+            System.currentTimeMillis()-snapshot.received>=REFRESH_MS;
+    }
     @Override public void onCreate(Bundle b){
         palette();setTheme(dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(b);lev=WatchSettings.prefs(this).getInt("lev27",1);demoRisk=WatchSettings.prefs(this).getFloat("demoRisk",.5f);demoManaged=WatchSettings.prefs(this).getBoolean("demoManaged",false);robotManaged=WatchSettings.prefs(this).getBoolean("robotManaged",false);robotConfirm=WatchSettings.prefs(this).getBoolean("robotConfirm",false);if(b!=null){
@@ -100,18 +118,18 @@ public class MainActivity extends Activity {
         scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
         body=vertical();body.setPadding(0,dp(8),0,dp(18));scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
-        render();root.requestFocus();if(page.equals("detail"))loadDetail();else if(page.equals("tab"))refreshTab();else if(page.equals("watch")||page.equals("market"))refreshToobit();handler.postDelayed(tick,60000);handler.postDelayed(demoTick,3000);handler.postDelayed(chartClock,1000);
+        render();root.requestFocus();if(page.equals("detail"))loadDetail();else if(page.equals("tab"))refreshTab();else if(page.equals("watch")||page.equals("market"))refreshToobit();handler.postDelayed(demoTick,3000);handler.postDelayed(chartClock,1000);
     }
-    @Override protected void onStart(){super.onStart();foreground=true;updateStatus();if(page.equals("alerts")||page.equals("demo"))render();
+    @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(tick);handler.postDelayed(tick,REFRESH_MS);updateStatus();if(page.equals("alerts")||page.equals("demo"))render();
         try{PaperLedger.Account a=PaperStore.load(this);if(a.auto||!a.open.isEmpty())PaperJob.schedule(this);if(a.auto&&System.currentTimeMillis()<a.autoUntil&&!PaperRunner.running)PaperRunner.start(this);}catch(Exception ignored){}
-        if(snapshot!=null&&!snapshot.fresh(System.currentTimeMillis())&&auto&&!toobitLoading&&("watch".equals(page)||"market".equals(page)))refreshToobit();
+        if(needsPrices()&&auto&&!toobitLoading&&("watch".equals(page)||"market".equals(page)))refreshToobit();
     }
     @Override public void onBackPressed(){if(page.equals("detail")&&chartFull){chartFull=false;render();return;}if(page.equals("detail"))go(detailBack);else if(!page.equals("watch"))go("watch");else super.onBackPressed();}
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("page",page);b.putString("selected",selected);b.putString("symbol",selectedSymbol);b.putString("frame",frame);b.putString("back",detailBack);b.putString("detailTab",detailTab);b.putBoolean("detailFuture",detailFuture);b.putString("demoMarket",demoMarket);b.putString("demoTab",demoTab);b.putString("demoSymbol",demoSymbol);b.putDouble("demoMargin",demoMargin);b.putInt("robotHours",robotHours);b.putDouble("demoRisk",demoRisk);b.putBoolean("demoManaged",demoManaged);b.putBoolean("robotManaged",robotManaged);b.putBoolean("robotConfirm",robotConfirm);b.putBoolean("chartFull",chartFull);b.putString("chartSub",chartSub);b.putBoolean("boll",boll);b.putBoolean("ema",emaOverlay);b.putBoolean("levels",levelOverlay);b.putString("query",query);b.putString("sort",sort);b.putString("tabQuery",tabQuery);b.putInt("tabQuoteMode",tabQuoteMode);b.putInt("visible",chartState.visible);b.putInt("end",chartState.end);b.putInt("chosen",chartState.chosen);
     }
-    @Override protected void onStop(){foreground=false;super.onStop();}
-    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);exec.shutdownNow();super.onDestroy();}
+    @Override protected void onStop(){foreground=false;handler.removeCallbacks(tick);super.onStop();}
+    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);prices.shutdownNow();exec.shutdownNow();super.onDestroy();}
     int dp(float x){return (int)(getResources().getDisplayMetrics().density*x+.5f);}
     LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
@@ -147,7 +165,7 @@ public class MainActivity extends Activity {
         }
         put(parent,row);
     }
-    void go(String p){if(!p.equals("tab")){tabBatchToken++;if(tabBatch!=null)tabBatch.cancel(true);}chartFull=false;if(page.equals("detail")&&!p.equals("detail")){detailRequest++;compareRequest++;comparing=false;if(compareTask!=null)compareTask.cancel(true);if(detailTask!=null)detailTask.cancel(true);}page=p;scroll.scrollTo(0,0);makeNav();render();if(p.equals("tab")&&localMarkets==null&&!tabLoading)refreshTab();else if((p.equals("market")||p.equals("watch"))&&(snapshot==null||!snapshot.fresh(System.currentTimeMillis()))&&!toobitLoading)refreshToobit();else if(p.equals("demo")){try{PaperLedger.Account a=PaperStore.load(this);if(a.auto||!a.open.isEmpty())runDemoCycle();}catch(Exception ignored){}}}
+    void go(String p){if(!p.equals("tab")){tabBatchToken++;if(tabBatch!=null)tabBatch.cancel(true);}chartFull=false;if(page.equals("detail")&&!p.equals("detail")){detailRequest++;compareRequest++;comparing=false;if(compareTask!=null)compareTask.cancel(true);if(detailTask!=null)detailTask.cancel(true);}page=p;scroll.scrollTo(0,0);makeNav();render();if(p.equals("tab")&&localMarkets==null&&!tabLoading)refreshTab();else if((p.equals("market")||p.equals("watch"))&&needsPrices()&&!toobitLoading)refreshToobit();else if(p.equals("demo")){try{PaperLedger.Account a=PaperStore.load(this);if(a.auto||!a.open.isEmpty())runDemoCycle();}catch(Exception ignored){}}}
     void render(){
         if(isFinishing()||isDestroyed())return;
         int y=scroll.getScrollY();boolean full=page.equals("detail")&&chartFull;
@@ -162,8 +180,9 @@ public class MainActivity extends Activity {
         if(status==null)return;
         long now=System.currentTimeMillis();
         boolean stale=snapshot!=null&&(!snapshot.fresh(now)||!toobitError.isEmpty());
-        String label=snapshot==null?"بدون داده":snapshot.rows.size()+" بازار • "+time(snapshot.received)+" • "+(stale?"داده قبلی":"دریافت اخیر");
-        if(snapshot!=null&&snapshot.expected>snapshot.rows.size())label+=" • پوشش ناقص";
+        String label=snapshot==null?"بدون داده":snapshot.rows.size()+" از "+snapshot.expected+" بازار • "+(stale?"داده قبلی ":"دریافت ")+clock(snapshot.received);
+        if(snapshot!=null&&snapshot.cachedCatalog)label+=" • فهرست ذخیره‌شده";
+        if(!auto)label+=" • خودکار خاموش";
         status.setText("Toobit | "+label+(toobitLoading?" • در حال دریافت":""));
         status.setTextColor(stale||(!toobitError.isEmpty())?GOLD:MUTED);
     }
@@ -173,7 +192,7 @@ public class MainActivity extends Activity {
             marketRefresh.setText(toobitLoading?"در حال دریافت...":"به‌روزرسانی بازار");marketRefresh.setEnabled(!toobitLoading);
             marketError.setText(toobitError.isEmpty()?"":"خطای توبیت: "+toobitError+" • داده قبلی در صورت وجود");
             marketError.setVisibility(toobitError.isEmpty()?View.GONE:View.VISIBLE);
-            marketUpdate.run();
+            if(!toobitLoading)marketUpdate.run();
         }else if(page.equals("watch"))render();
     }
     static String time(long t){return new java.text.SimpleDateFormat("MM/dd  HH:mm",Locale.US).format(new Date(t));}
@@ -184,11 +203,20 @@ public class MainActivity extends Activity {
     static String volume(double v){return v>=1000000?n(v/1000000)+"M":v>=1000?n(v/1000)+"K":n(v);}
     void refreshToobit(){
         if(toobitLoading)return;toobitLoading=true;updateMarketUI();
-        exec.execute(()->{try{Market.Snapshot s=Market.toobit();SnapshotCache.save(this,s);handler.post(()->{if(isDestroyed())return;snapshot=s;toobitError="";toobitLoading=false;updateMarketUI();});}
+        prices.execute(()->{try{
+            Market.Snapshot s=Market.toobit(true);
+            handler.post(()->{if(isDestroyed())return;
+                if(snapshot!=null&&snapshot.latestTrade>s.latestTrade&&snapshot.fresh(System.currentTimeMillis()))
+                    toobitError="پاسخ قدیمی‌تر از آخرین قیمت‌ها بود";
+                else{snapshot=s;toobitError="";exec.execute(()->SnapshotCache.save(this,s));}
+                toobitLoading=false;updateMarketUI();
+            });}
         catch(Exception e){handler.post(()->{if(isDestroyed())return;toobitError=message(e);toobitLoading=false;updateMarketUI();});}});
     }
     static String message(Exception e){
         for(Throwable t=e;t!=null;t=t.getCause()){
+            if("Stale ticker".equals(t.getMessage()))return "قیمت‌ها قدیمی‌اند؛ ساعت خودکار گوشی و اتصال را بررسی کن";
+            if(t instanceof java.net.ConnectException)return "اتصال به سرور برقرار نشد";
             if(t instanceof Market.HttpError){int code=((Market.HttpError)t).status;return code==429||code==418?"محدودیت درخواست؛ کمی بعد تلاش کن":"پاسخ سرور HTTP "+code;}
             if(t instanceof java.net.SocketTimeoutException)return "پایان مهلت اتصال";
             if(t instanceof java.net.UnknownHostException)return "دسترسی به آدرس سرور برقرار نیست";
@@ -223,7 +251,8 @@ public class MainActivity extends Activity {
         TextView vol=text("حجم: "+volume(q.volume)+" USDT",12,MUTED);meta.addView(vol,new LinearLayout.LayoutParams(0,-2,1));
         TextView change=text(p(q.change),13,q.change>0?GREEN:q.change<0?RED:MUTED);change.setGravity(Gravity.CENTER);change.setPadding(dp(9),dp(5),dp(9),dp(5));change.setBackground(bg(q.change>0?(dark?0xff1e3d35:0xffe4f5ef):q.change<0?(dark?0xff422b33:0xfffbe9ed):SOFT,8));
         meta.addView(change,new LinearLayout.LayoutParams(-2,-2));put(c,meta);
-        if(!q.fresh(System.currentTimeMillis()))put(c,text("بازه آماری قدیمی یا تأییدنشده"+(q.closeTime>0?" | "+time(q.closeTime):""),12,GOLD));
+        if(q.fresh(System.currentTimeMillis()))put(c,text("آخرین معامله • "+clock(q.closeTime),11,MUTED));
+        else put(c,text("بازه آماری قدیمی یا تأییدنشده"+(q.closeTime>0?" | "+time(q.closeTime):""),12,GOLD));
         if(watch&&q.fresh(System.currentTimeMillis())&&q.change<=-WatchSettings.drop(this))put(c,text("هشدار: افت ۲۴ ساعته از آستانه انتخابی",12,RED));
         c.setOnClickListener(v->openDetail(q));c.setContentDescription(q.base+" "+q.price+" USDT "+p(q.change)+" تحلیل");
     }
@@ -231,7 +260,9 @@ public class MainActivity extends Activity {
         heading("اسکن بازار اسپات | USDT");
         marketRefresh=btn(toobitLoading?"در حال دریافت...":"به‌روزرسانی بازار",this::refreshToobit);marketRefresh.setEnabled(!toobitLoading);put(body,marketRefresh);
         marketError=text(toobitError.isEmpty()?"":"خطای توبیت: "+toobitError,13,GOLD);marketError.setVisibility(toobitError.isEmpty()?View.GONE:View.VISIBLE);put(body,marketError);
-        note("تغییر و حجم معاملات در ۲۴ ساعت گذشته (نه پیش‌بینی)");
+        Switch live=new Switch(this);live.setText("دریافت خودکار هر ۱۵ ثانیه");live.setTextColor(INK);live.setChecked(auto);put(body,live);
+        live.setOnCheckedChangeListener((b,x)->{auto=x;WatchSettings.prefs(this).edit().putBoolean("auto",x).apply();updateStatus();if(x)refreshToobit();});
+        note("تغییر و حجم معاملات در ۲۴ ساعت گذشته");
         Switch liquidity=new Switch(this);liquidity.setText("فقط حجم ۲۴ساعته ≥ ۱ میلیون تتر");liquidity.setTextColor(INK);liquidity.setChecked(liquidOnly);put(body,liquidity);
         liquidity.setOnCheckedChangeListener((b,x)->{liquidOnly=x;marketLimit=40;if(marketUpdate!=null)marketUpdate.run();});
         LinearLayout controls=horizontal();option(controls,"حجم",sort.equals("volume"),()->{sort="volume";marketLimit=40;render();});option(controls,"رشد",sort.equals("gain"),()->{sort="gain";marketLimit=40;render();});option(controls,"افت",sort.equals("loss"),()->{sort="loss";marketLimit=40;render();});put(body,controls);
@@ -863,7 +894,7 @@ public class MainActivity extends Activity {
     void showAlerts(){
         heading("پایش ریسک و تنظیمات");LinearLayout c=card(body);
         Switch theme=new Switch(this);theme.setText("حالت تیره");theme.setTextColor(INK);theme.setChecked(dark);put(c,theme);theme.setOnCheckedChangeListener((b,x)->{WatchSettings.prefs(this).edit().putBoolean("dark",x).apply();recreate();});
-        Switch sw=new Switch(this);sw.setText("به‌روزرسانی خودکار در صفحه بازار • ۱ دقیقه");sw.setTextColor(INK);sw.setChecked(auto);put(c,sw);sw.setOnCheckedChangeListener((b,x)->{auto=x;WatchSettings.prefs(this).edit().putBoolean("auto",x).apply();});
+        Switch sw=new Switch(this);sw.setText("به‌روزرسانی خودکار در صفحه بازار • ۱۵ ثانیه");sw.setTextColor(INK);sw.setChecked(auto);put(c,sw);sw.setOnCheckedChangeListener((b,x)->{auto=x;WatchSettings.prefs(this).edit().putBoolean("auto",x).apply();});
         Switch alerts=new Switch(this);alerts.setText("هشدار پس‌زمینه ارزهای منتخب ("+WatchSettings.watch(this).size()+")");alerts.setTextColor(INK);alerts.setChecked(WatchSettings.prefs(this).getBoolean("risk",false));put(c,alerts);
         alerts.setOnCheckedChangeListener((b,x)->{if(x&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},72);return;}setAlerts(x);});
         heading("آستانه افت ۲۴ ساعته");

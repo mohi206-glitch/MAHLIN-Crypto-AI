@@ -23,7 +23,7 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MobileLayoutTest {
     public static class TestActivity extends MainActivity {
-        @Override void refreshToobit(){}
+        int calls; @Override void refreshToobit(){calls++;}
         @Override void refreshTab(){}
         @Override void loadDetail(){}
     }
@@ -128,5 +128,26 @@ public class MobileLayoutTest {
         try(java.io.FileOutputStream stream=new java.io.FileOutputStream(file)){stream.write(new com.google.gson.Gson().toJson(old).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
         PaperLedger.Account upgraded=PaperStore.load(context);
         assertFalse(upgraded.auto);assertEquals(2,upgraded.riskRulesVersion);assertEquals(1,upgraded.open.size());assertEquals(old.cash,upgraded.cash,0);
+    }
+
+    @Test public void refreshWhileMarketVisibleAndRenderNewPrices() throws Exception {
+        try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
+            TestActivity a=c.get();a.go("market");a.auto=true;int before=a.calls;
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(15,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(before+1,a.calls);
+            a.auto=false;
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(15,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(before+1,a.calls);
+            a.auto=true;
+            for(String value:new String[]{"0.04282","0.04289"}){
+                Market.Snapshot s=new Market.Snapshot();s.expected=1;s.received=System.currentTimeMillis();
+                s.rows.add(new Market.Quote("UPUSDT","UP",value,-19,123650,s.received,1));
+                a.snapshot=s;a.updateMarketUI();layout(a,360,720);
+                ArrayList<View> found=new ArrayList<>();
+                a.body.findViewsWithText(found,value,View.FIND_VIEWS_WITH_TEXT);
+                assertFalse(found.isEmpty());
+            }
+            screenshot(a.root,"market-refresh");
+        }
     }
 }

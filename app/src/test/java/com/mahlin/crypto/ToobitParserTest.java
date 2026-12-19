@@ -27,5 +27,16 @@ public class ToobitParserTest {
         String j="[{\"symbol\":\"BTCUSDT\",\"lastPrice\":\"90\",\"priceChangePercent\":\"-10\",\"quoteVolume\":\"500\"}]";
         assertEquals(-10,ToobitParser.tickers(new StringReader(j),Collections.singletonMap("BTCUSDT","BTC")).get(0).change,0);
     }
-}
 
+    @Test public void stableIdWinsOverAliasAndOldInactiveNames() throws Exception {
+        String data="[{ 's':'LITUSDT','si':'LITUSDT','c':'3','o':'2','qv':'50','t':100 },"
+            +"{ 's':'LITUSDT','si':'LIT2USDT','c':'8','o':'10','qv':'550','t':999 },"
+            +"{ 's':'BertUSDT','si':'BERTUSDT','c':'2','o':'1','qv':'88','t':1000 }]";
+        Map<String,String> active=new HashMap<>();
+        active.put("LIT2USDT","LIT2");active.put("BERTUSDT","BERT");
+        List<ToobitParser.Ticker> rows=ToobitParser.tickers(new StringReader(data.replace((char)39,(char)34)),active);
+        assertEquals(2,rows.size());assertEquals("LIT2USDT",rows.get(0).symbol);
+        assertEquals(999,rows.get(0).closeTime);assertEquals(-20,rows.get(0).change,.001);
+        assertEquals("BERTUSDT",rows.get(1).symbol);
+    }
+}

@@ -6,7 +6,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 final class SnapshotCache {
-    private static AtomicFile file(Context c){return new AtomicFile(new File(c.getFilesDir(),"market-toobit-v27.json"));}
+    private static AtomicFile file(Context c){return new AtomicFile(new File(c.getFilesDir(),"market-toobit-v271.json"));}
     static Market.Snapshot load(Context c){
         try(FileInputStream in=file(c).openRead()){
             if(in.available()>2*1024*1024)return null;

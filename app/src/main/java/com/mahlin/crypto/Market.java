@@ -34,6 +34,7 @@ final class Market {
         validateEndpoint(raw);URL url=new URL(raw);
         if(android.os.SystemClock.elapsedRealtime()<PAUSE.getOrDefault(url.getHost(),0L))throw new HttpError(429);
         HttpURLConnection c=(HttpURLConnection)url.openConnection();
+        c.setRequestProperty("Cache-Control","no-cache, no-store");
         c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestMethod("GET");
         c.setRequestProperty("Accept","application/json");
         return c;
@@ -67,7 +68,7 @@ final class Market {
     static class Snapshot {
         final ArrayList<Quote> rows = new ArrayList<>();
         final HashMap<String,Quote> byBase = new HashMap<>();
-        long received; int expected;
+        long received,latestTrade; int expected; boolean cachedCatalog;
         boolean fresh(long now){return received>0 && now-received<=180000L && received-now<=60000L;}
     }
     // Stream heavy catalog and ticker responses without holding the entire JSON in RAM.
@@ -87,6 +88,14 @@ final class Market {
         @Override public int read(byte[] b,int off,int len)throws IOException{int n=in.read(b,off,len);check(n);return n;}
     }
     static <T> T stream(String url,ReaderParser<T> parser) throws Exception{
+        try{return streamOnce(url,parser);}
+        catch(SocketTimeoutException|SocketException|EOFException e){
+            if(Thread.currentThread().isInterrupted())throw e;
+            Thread.sleep(500);
+            return streamOnce(url,parser);
+        }
+    }
+    private static <T> T streamOnce(String url,ReaderParser<T> parser) throws Exception{
         HttpURLConnection c=connection(url);
         c.setConnectTimeout(9000);c.setReadTimeout(20000);
         c.setRequestProperty("Accept","application/json");
@@ -107,14 +116,23 @@ final class Market {
         catalog=Collections.unmodifiableMap(result);catalogTime=System.currentTimeMillis();
         return catalog;
     }
-    static Snapshot toobit() throws Exception {
-        final Map<String,String> active;
-        try{active=activeCatalog();}catch(Exception e){throw new IOException("exchangeInfo: "+e.getMessage(),e);}
+    static Snapshot toobit() throws Exception {return toobit(false);}
+    static Snapshot toobit(boolean display) throws Exception {
+        Map<String,String> selected;
+        boolean cached=false;
+        try{selected=activeCatalog();}catch(Exception e){
+            if(!display||catalog==null||System.currentTimeMillis()-catalogTime>86400000L||e instanceof HttpError)
+                throw new IOException("exchangeInfo: "+e.getMessage(),e);
+            selected=catalog;cached=true;
+        }
+        final Map<String,String> active=selected;
         List<ToobitParser.Ticker> tickers=stream(QUOTE+"ticker/24hr",r->ToobitParser.tickers(r,active));
-        Snapshot s=new Snapshot();
+        Snapshot s=new Snapshot();s.cachedCatalog=cached;
         for(ToobitParser.Ticker t:tickers){
+            if(t.closeTime>0&&t.closeTime<=System.currentTimeMillis()+60000L)s.latestTrade=Math.max(s.latestTrade,t.closeTime);
             Quote q=new Quote(t.symbol,t.base,t.price,t.change,t.volume,t.closeTime,t.count);s.rows.add(q);s.byBase.put(q.base,q);
         }
+        if(System.currentTimeMillis()-s.latestTrade>180000L)throw new IOException("Stale ticker");
         s.expected=active.size();s.received=System.currentTimeMillis();return s;
     }
     static class TabMarket {

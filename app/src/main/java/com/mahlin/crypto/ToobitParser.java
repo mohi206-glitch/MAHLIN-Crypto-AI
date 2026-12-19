@@ -48,12 +48,13 @@ final class ToobitParser {
         List<Ticker> list=new ArrayList<>();Set<String> seen=new HashSet<>();
         JsonReader r=new JsonReader(source);r.beginArray();
         while(r.hasNext()){
-            String symbol="",price="";double open=Double.NaN,change=Double.NaN,vol=Double.NaN;long closeTime=0,count=-1;
+            String symbol="",id="",price="";double open=Double.NaN,change=Double.NaN,vol=Double.NaN;long closeTime=0,count=-1;
             r.beginObject();
             while(r.hasNext()){
                 String name=r.nextName();
                 if(r.peek()==JsonToken.NULL){r.nextNull();continue;}
                 switch(name){
+                    case "si":id=r.nextString();break;
                     case "s":case "symbol":symbol=r.nextString();break;
                     case "c":case "lastPrice":price=r.nextString();break;
                     case "o":case "openPrice":open=number(r.nextString());break;
@@ -65,6 +66,8 @@ final class ToobitParser {
                 }
             }
             r.endObject();
+            // si is the stable instrument id. s may be an alias of another instrument.
+            if(!id.isEmpty())symbol=id;
             String base=active.get(symbol);double last=number(price);
             if(!Double.isFinite(change)&&Double.isFinite(open)&&open>0)change=100*(last/open-1);
             if(base!=null&&Double.isFinite(last)&&last>0&&Double.isFinite(change)&&Double.isFinite(vol)&&vol>=0&&seen.add(symbol))
