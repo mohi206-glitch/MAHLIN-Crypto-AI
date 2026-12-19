@@ -27,7 +27,7 @@ public class RiskJob extends JobService {
                 SharedPreferences state=WatchSettings.prefs(this);
                 if(!state.getBoolean("risk",false))return;
                 state.edit().putLong("lastAttempt",System.currentTimeMillis()).putString("checkState","در حال بررسی").apply();
-                Market.Snapshot s=Market.binance();
+                Market.Snapshot s=Market.toobit();
                 SharedPreferences prefs=getSharedPreferences("alerts",MODE_PRIVATE);
                 ArrayList<String> alerts=new ArrayList<>();
                 long now=System.currentTimeMillis();long deadline=android.os.SystemClock.elapsedRealtime()+120000;int checked=0, failed=0;
@@ -57,7 +57,7 @@ public class RiskJob extends JobService {
                             Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
                             StringBuilder text=new StringBuilder();for(String a:alerts)text.append(a).append("\n");
                             b.setSmallIcon(android.R.drawable.stat_notify_error).setContentTitle("MAHLIN | هشدار ضعف بازار")
-                             .setContentText(alerts.get(0)).setStyle(new Notification.BigTextStyle().bigText(text+"\nبایننس • نشانه ریسک، نه پیش‌بینی قطعی"))
+                             .setContentText(alerts.get(0)).setStyle(new Notification.BigTextStyle().bigText(text+"\nتوبیت • نشانه ریسک، نه پیش‌بینی قطعی"))
                              .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(pi);
                             nm.notify(7822,b.build());
                             state.edit().putLong("lastNotification",now).apply();

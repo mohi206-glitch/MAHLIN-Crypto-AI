@@ -38,7 +38,7 @@ final class PaperBacktest {
                 PaperSignal.Plan plan=PaperSignal.evaluate(symbol,market,frame,past);
                 if(plan.eligible()){
                     out.signals++;
-                    try{PaperLedger.open(a,plan,quote(symbol,market,k.open,openTime),100,.5,"BACKTEST",managed,openTime);out.entries++;}
+                    try{PaperLedger.open(a,plan,quote(symbol,market,k.open,openTime),10,.5,"BACKTEST",managed,openTime);out.entries++;}
                     catch(IllegalArgumentException ex){out.rejected++;}
                 }
             }

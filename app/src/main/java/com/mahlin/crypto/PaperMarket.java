@@ -8,6 +8,7 @@ import java.net.URLEncoder;
 final class PaperMarket {
     static final class Price {
         final String symbol,market; final double price; final long time;
+        int maxLev=5; TreeMap<Long,Double> settlements=new TreeMap<>();
         Price(String symbol,String market,double price,long time){this.symbol=symbol;this.market=market;this.price=price;this.time=time;}
         boolean fresh(long now){return Double.isFinite(price)&&price>0&&time>0&&now-time<=120000L&&time-now<=60000L;}
         String key(){return market+":"+symbol;}
@@ -19,46 +20,63 @@ final class PaperMarket {
         return x;
     }
     static String base(String raw){return raw.endsWith("USDT")?raw.substring(0,raw.length()-4):raw;}
-    private static Set<String> futures;private static long cached;
-    static synchronized boolean futureExists(String symbol)throws Exception{
+    static String contract(String symbol){return base(symbol)+"-SWAP-USDT";}
+    private static Map<String,Integer> futures=new HashMap<>();
+    private static long cached;
+    static synchronized int leverageLimit(String symbol)throws Exception{
         long now=System.currentTimeMillis();
-        if(futures==null||now<cached||now-cached>600000L){
-            JSONArray a=new JSONObject(Market.get(Market.FUTURES+"exchangeInfo")).getJSONArray("symbols");
-            Set<String> valid=new HashSet<>();
-            for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);
-                if("TRADING".equals(o.optString("status"))&&"PERPETUAL".equals(o.optString("contractType"))&&"USDT".equals(o.optString("quoteAsset")))valid.add(o.getString("symbol"));
+        if(futures.isEmpty()||now<cached||now-cached>600000L){
+            JSONArray a=new JSONObject(Market.get(Market.TOOBIT+"exchangeInfo")).getJSONArray("contracts");
+            Map<String,Integer> valid=new HashMap<>();
+            for(int i=0;i<a.length();i++){
+                JSONObject o=a.getJSONObject(i);
+                if(!"TRADING".equals(o.optString("status"))||!"USDT".equals(o.optString("marginToken"))||o.optBoolean("inverse"))continue;
+                JSONArray risk=o.optJSONArray("riskLimits");
+                double rate=risk==null||risk.length()==0?1:risk.getJSONObject(0).optDouble("initialMargin",1);
+                if(rate>0&&rate<=1)valid.put(o.getString("symbol"),Math.min(5,(int)Math.floor(1/rate)));
             }
-            if(valid.isEmpty())throw new IOException("No futures markets");futures=valid;cached=now;
+            if(valid.isEmpty())throw new IOException("No futures markets");
+            futures=valid;cached=now;
         }
-        return futures.contains(symbol);
+        return futures.getOrDefault(contract(symbol),0);
     }
     static boolean exists(String symbol,String market)throws Exception{
-        if(PaperSignal.FUTURES.equals(market))return futureExists(symbol);
-        if(!PaperSignal.SPOT.equals(market))return false;
-        return Market.activeCatalog().containsKey(symbol);
+        return PaperSignal.FUTURES.equals(market)?leverageLimit(symbol)>0:PaperSignal.SPOT.equals(market)&&Market.activeCatalog().containsKey(symbol);
     }
     static Price quote(String raw,String market)throws Exception{
         String symbol=symbol(raw);
-        if(!exists(symbol,market))throw new IOException("Market not available");
-        String q=URLEncoder.encode(symbol,"UTF-8");
-        JSONObject o;
-        double p;long t;
+        if(!exists(symbol,market))throw new IOException("بازار در توبیت فعال نیست");
+        Price out;
         if(PaperSignal.FUTURES.equals(market)){
-            o=new JSONObject(Market.get(Market.FUTURES+"premiumIndex?symbol="+q));p=doubleValue(o,"markPrice");t=o.getLong("time");
-            if(!symbol.equals(o.optString("symbol")))throw new IOException("Wrong symbol");
+            String id=contract(symbol);
+            JSONObject o=new JSONObject(Market.get(Market.QUOTE+"markPrice?symbol="+id));
+            if(!id.equals(o.getString("symbolId")))throw new IOException("Wrong contract");
+            out=new Price(symbol,market,o.getDouble("price"),o.getLong("time"));
+            out.maxLev=leverageLimit(symbol);
+            JSONArray rates=new JSONArray(Market.get(Market.TOOBIT+"futures/historyFundingRate?symbol="+id+"&limit=100"));
+            for(int i=0;i<rates.length();i++){
+                JSONObject r=rates.getJSONObject(i);
+                long t=r.getLong("settleTime"); double rate=r.getDouble("settleRate");
+                if(!id.equals(r.getString("symbol"))||!Double.isFinite(rate))throw new IOException("Invalid funding");
+                if(t<=out.time)out.settlements.put(t,rate);
+            }
         }else{
-            JSONArray recent=new JSONArray(Market.get(Market.BINANCE+"trades?symbol="+q+"&limit=1"));
-            if(recent.length()!=1)throw new IOException("No recent trade");
-            o=recent.getJSONObject(0);p=doubleValue(o,"price");t=o.getLong("time");
+            JSONObject o=new JSONArray(Market.get(Market.QUOTE+"trades?symbol="+symbol+"&limit=1")).getJSONObject(0);
+            out=new Price(symbol,market,o.getDouble("p"),o.getLong("t"));
         }
-        Price out=new Price(symbol,market,p,t);
         if(!out.fresh(System.currentTimeMillis()))throw new IOException("Stale price");
         return out;
     }
-    private static double doubleValue(JSONObject o,String key)throws JSONException{return Double.parseDouble(o.getString(key));}
     static Indicators.Result technical(String raw,String market,String frame)throws Exception{
-        String symbol=symbol(raw);if(!exists(symbol,market))throw new IOException("Market not available");
-        return Market.technicalOn(PaperSignal.FUTURES.equals(market)?Market.FUTURES:Market.BINANCE,symbol,frame);
+        String s=symbol(raw);
+        if(!exists(s,market))throw new IOException("Market not available");
+        return Market.technical(PaperSignal.FUTURES.equals(market)?contract(s):s,frame);
     }
-    static PaperSignal.Plan plan(String raw,String market,String frame)throws Exception{return PaperSignal.evaluate(symbol(raw),market,frame,technical(raw,market,frame));}
+    static void checkBook(String symbol)throws Exception{
+        JSONObject b=new JSONArray(Market.get(Market.QUOTE+"ticker/bookTicker?symbol="+symbol)).getJSONObject(0);
+        double ask=b.getDouble("a"),bid=b.getDouble("b");
+        if(!symbol.equals(b.getString("s"))||Math.abs(b.getLong("t")-Market.now())>120000||
+            !(ask>=bid&&bid>0&&ask/bid<=1.005&&b.getDouble("bq")>0&&b.getDouble("aq")>0))
+            throw new IllegalArgumentException("اختلاف خرید و فروش زیاد یا سفارش‌ها نامعتبر است");
+    }
 }

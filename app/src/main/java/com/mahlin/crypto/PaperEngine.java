@@ -20,28 +20,30 @@ final class PaperEngine {
                 catch(Exception e){failed++;}
             }
             PaperLedger.Account latest=PaperStore.load(c);
-            if(allowNew&&latest.auto&&System.currentTimeMillis()<latest.autoUntil&&latest.open.size()<3&&(latest.lastScan==0||System.currentTimeMillis()-latest.lastScan>=300000L)&&PaperLedger.autoBlock(latest,System.currentTimeMillis()).isEmpty()){
-                List<String> watch=WatchSettings.watch(c);
-                int count=Math.min(3,watch.size());
+            if(allowNew&&latest.auto&&System.currentTimeMillis()<latest.autoUntil&&latest.open.size()<3&&(latest.lastScan==0||System.currentTimeMillis()-latest.lastScan>=15000L)&&PaperLedger.autoBlock(latest,System.currentTimeMillis()).isEmpty()){
+                List<String> watch=SpotScan.universe();
+                Collections.sort(watch); // stable cursor across changing ticker ranks
+                deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+                int count=Math.min(15,watch.size()),visited=0;
                 for(int i=0;i<count;i++){
                     if(Thread.currentThread().isInterrupted()||android.os.SystemClock.elapsedRealtime()>deadline)break;
                     final String market=latest.autoMarket;
                     String symbol=PaperMarket.symbol(watch.get((latest.scanOffset+i)%watch.size()));
+                    visited++;
                     try{
-                        PaperSignal.Plan plan=PaperMarket.plan(symbol,market,"1h");examined++;
+                        PaperSignal.Plan plan=SpotScan.analyze(symbol,market,latest.autoLeverage);examined++;
                         if(!plan.eligible())continue;
-                        if(latest.autoConfirm){Indicators.Result higher=PaperMarket.technical(symbol,market,"4h");
-                            if(!PaperSignal.confirmed(plan,higher,System.currentTimeMillis()))continue;plan.confirmation="روند ۴ساعته هم‌جهت";}
+                        if(latest.autoConfirm&&!plan.aligned)continue;
                         PaperMarket.Price q=PaperMarket.quote(symbol,market);
                         if(Thread.currentThread().isInterrupted())break;
                         boolean did=PaperStore.transact(c,a->{
                             long now=System.currentTimeMillis();
-                            if(!a.auto||now>=a.autoUntil||!market.equals(a.autoMarket)||a.autoConfirm!=latest.autoConfirm||a.open.size()>=3||!PaperLedger.autoBlock(a,now).isEmpty())return false;
+                            if(!a.auto||now>=a.autoUntil||!market.equals(a.autoMarket)||a.autoLeverage!=latest.autoLeverage||a.autoConfirm!=latest.autoConfirm||a.open.size()>=3||!PaperLedger.autoBlock(a,now).isEmpty())return false;
                             try{PaperLedger.open(a,plan,q,a.autoMargin,a.autoRiskPercent,"AUTO",a.autoManaged,now);a.autoPause="";return true;}catch(IllegalArgumentException ex){a.autoPause=ex.getMessage();return false;}
                         });if(did)opened++;
                     }catch(Exception e){failed++;}
                 }
-                final int countFinal=count;PaperStore.transact(c,a->{a.scanOffset=(a.scanOffset+countFinal)%Math.max(1,watch.size());a.lastScan=System.currentTimeMillis();return null;});
+                final int countFinal=visited;PaperStore.transact(c,a->{a.scanOffset=(a.scanOffset+countFinal)%Math.max(1,watch.size());a.lastScan=System.currentTimeMillis();return null;});
             }
             final String result="بررسی: "+examined+" | بازشدن: "+opened+" | خروج: "+closed+" | خطا: "+failed;
             PaperStore.transact(c,a->{a.lastCycle=System.currentTimeMillis();a.lastStatus=result;PaperLedger.rollDay(a,System.currentTimeMillis());String halt=PaperLedger.autoBlock(a,System.currentTimeMillis());if(!halt.isEmpty())a.autoPause=halt;else if(a.auto&&a.autoPause!=null&&a.autoPause.startsWith("توقف ورود"))a.autoPause="";if(a.auto&&System.currentTimeMillis()>=a.autoUntil)a.auto=false;return null;});

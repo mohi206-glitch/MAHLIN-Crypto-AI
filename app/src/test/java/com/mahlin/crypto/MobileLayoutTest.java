@@ -23,7 +23,7 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MobileLayoutTest {
     public static class TestActivity extends MainActivity {
-        @Override void refreshBinance(){}
+        @Override void refreshToobit(){}
         @Override void refreshTab(){}
         @Override void loadDetail(){}
     }
@@ -94,7 +94,7 @@ public class MobileLayoutTest {
             PaperMarket.Price q=new PaperMarket.Price(p.symbol,p.market,100,now);
             a.demoPlans.put(q.key(),p);a.demoPrices.put(q.key(),q);a.render();layout(a,320,640);
             assertEquals(5,a.nav.getChildCount());assertNotNull(a.demoPriceViews.get(q.key()));screenshot(a.root,"demo-320");
-            PaperStore.transact(a,ledger->PaperLedger.open(ledger,p,q,100,"MANUAL",now));
+            PaperStore.transact(a,ledger->PaperLedger.open(ledger,p,q,10,"MANUAL",now));
             assertEquals(1,PaperStore.load(a).open.size());a.demoTab="positions";a.render();layout(a,360,720);
             screenshot(a.root,"demo-position-360");
             a.demoTab="robot";a.render();layout(a,320,640);screenshot(a.root,"demo-robot-320");
@@ -123,10 +123,10 @@ public class MobileLayoutTest {
         PaperLedger.Account old=new PaperLedger.Account();old.auto=true;old.autoUntil=Long.MAX_VALUE;
         long now=System.currentTimeMillis();Indicators.Result r=PaperTradingTest.indicators(true);r.time=now-1000;
         PaperSignal.Plan p=PaperSignal.evaluate("BTCUSDT",PaperSignal.SPOT,"1h",r);
-        PaperLedger.open(old,p,new PaperMarket.Price(p.symbol,p.market,100,now),100,0,"MANUAL",false,now);
+        PaperLedger.open(old,p,new PaperMarket.Price(p.symbol,p.market,100,now),10,0,"MANUAL",false,now);
         java.io.File file=new java.io.File(context.getFilesDir(),"demo-ledger-v1.json");
         try(java.io.FileOutputStream stream=new java.io.FileOutputStream(file)){stream.write(new com.google.gson.Gson().toJson(old).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
         PaperLedger.Account upgraded=PaperStore.load(context);
-        assertFalse(upgraded.auto);assertEquals(1,upgraded.riskRulesVersion);assertEquals(1,upgraded.open.size());assertEquals(old.cash,upgraded.cash,0);
+        assertFalse(upgraded.auto);assertEquals(2,upgraded.riskRulesVersion);assertEquals(1,upgraded.open.size());assertEquals(old.cash,upgraded.cash,0);
     }
 }

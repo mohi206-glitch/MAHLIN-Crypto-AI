@@ -5,7 +5,7 @@ import com.google.gson.stream.JsonToken;
 import java.io.*;
 import java.util.*;
 
-final class BinanceParser {
+final class ToobitParser {
     static Map<String,String> active(Reader source) throws IOException {
         Map<String,String> active=new HashMap<>();
         JsonReader r=new JsonReader(source);
@@ -14,7 +14,7 @@ final class BinanceParser {
             if(!"symbols".equals(r.nextName())){r.skipValue();continue;}
             r.beginArray();
             while(r.hasNext()){
-                String symbol="",base="",quote="",status="";boolean spot=false;
+                String symbol="",base="",quote="",status="";boolean spot=true;
                 r.beginObject();
                 while(r.hasNext()){
                     switch(r.nextName()){
@@ -54,12 +54,12 @@ final class BinanceParser {
                 String name=r.nextName();
                 if(r.peek()==JsonToken.NULL){r.nextNull();continue;}
                 switch(name){
-                    case "symbol":symbol=r.nextString();break;
-                    case "lastPrice":price=r.nextString();break;
-                    case "openPrice":open=number(r.nextString());break;
+                    case "s":case "symbol":symbol=r.nextString();break;
+                    case "c":case "lastPrice":price=r.nextString();break;
+                    case "o":case "openPrice":open=number(r.nextString());break;
                     case "priceChangePercent":change=number(r.nextString());break;
-                    case "quoteVolume":vol=number(r.nextString());break;
-                    case "closeTime":closeTime=r.nextLong();break;
+                    case "qv":case "quoteVolume":vol=number(r.nextString());break;
+                    case "t":case "closeTime":closeTime=r.nextLong();break;
                     case "count":count=r.nextLong();break;
                     default:r.skipValue();
                 }

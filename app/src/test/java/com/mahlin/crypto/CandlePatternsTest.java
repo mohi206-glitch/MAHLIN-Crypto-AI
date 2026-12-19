@@ -22,7 +22,7 @@ public class CandlePatternsTest {
     @Test public void ambiguousHistoricalCandleChecksStopBeforeTarget(){
         long now=PaperTradingTest.NOW;
         PaperLedger.Account a=new PaperLedger.Account();PaperSignal.Plan p=PaperTradingTest.plan(true,PaperSignal.SPOT);
-        PaperLedger.open(a,p,PaperTradingTest.q(p.market,100,now),100,"MANUAL",now);
+        PaperLedger.open(a,p,PaperTradingTest.q(p.market,100,now),10,"MANUAL",now);
         Indicators.Candle k=new Indicators.Candle(100,p.target+1,p.stop-1,102,100,now+3600000L);
         PaperBacktest.bar(a,p.symbol,p.market,k,now+1);
         assertTrue(a.open.isEmpty());assertEquals(1,a.history.size());assertTrue(a.history.get(0).pnl<0);

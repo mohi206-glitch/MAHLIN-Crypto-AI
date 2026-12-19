@@ -6,8 +6,8 @@ android {
         applicationId 'com.mahlin.crypto.release'
         minSdk 24
         targetSdk 34
-        versionCode 8
-        versionName '2.6'
+        versionCode 9
+        versionName '2.7'
         resValue 'string', 'mahlin_version_name', versionName
     }
     buildTypes {

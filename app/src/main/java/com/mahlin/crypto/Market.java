@@ -6,11 +6,11 @@ import java.io.*;
 import java.util.*;
 
 final class Market {
-    static final String BINANCE = "https://data-api.binance.vision/api/v3/";
-    static final String FUTURES = "https://fapi.binance.com/fapi/v1/";
+    static final String TOOBIT = "https://api.toobit.com/api/v1/";
+    static final String QUOTE = "https://api.toobit.com/quote/v1/";
     static final String TABDEAL = "https://api1.tabdeal.org/r/api/v1/";
     static final String[] WATCH = {"BTC","ETH","SOL","SUI","LDO","LUMIA","TUT"};
-    static final String[] FRAMES = {"15m","1h","4h","1d"};
+    static final String[] FRAMES = {"15m","1h","4h","1d","1w"};
 
     private static final java.util.concurrent.ConcurrentHashMap<String,Long> PAUSE=new java.util.concurrent.ConcurrentHashMap<>();
     private static void validateStatus(HttpURLConnection c,int status)throws IOException{
@@ -25,9 +25,8 @@ final class Market {
     static void validateEndpoint(String raw)throws IOException{
         URL url=new URL(raw);
         String host=url.getHost(),path=url.getPath();
-        boolean allowed=("data-api.binance.vision".equals(host)&&Arrays.asList("/api/v3/time","/api/v3/exchangeInfo","/api/v3/ticker/24hr","/api/v3/klines","/api/v3/trades").contains(path))
-            ||("api1.tabdeal.org".equals(host)&&Arrays.asList("/r/api/v1/exchangeInfo","/r/api/v1/trades").contains(path))
-            ||("fapi.binance.com".equals(host)&&Arrays.asList("/fapi/v1/time","/fapi/v1/exchangeInfo","/fapi/v1/premiumIndex","/fapi/v1/klines").contains(path));
+        boolean allowed=("api.toobit.com".equals(host)&&Arrays.asList("/api/v1/time","/api/v1/exchangeInfo","/api/v1/futures/historyFundingRate","/quote/v1/ticker/24hr","/quote/v1/ticker/bookTicker","/quote/v1/klines","/quote/v1/trades","/quote/v1/markPrice").contains(path))
+            ||("api1.tabdeal.org".equals(host)&&Arrays.asList("/r/api/v1/exchangeInfo","/r/api/v1/trades").contains(path));
         if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||(url.getPort()!=-1&&url.getPort()!=443)||!allowed||url.getRef()!=null)
            throw new IOException("Unapproved market endpoint");
     }
@@ -104,26 +103,16 @@ final class Market {
     static synchronized Map<String,String> activeCatalog() throws Exception{
         long now=System.currentTimeMillis();
         if(catalog!=null && now>=catalogTime && now-catalogTime<10*60*1000L)return catalog;
-        Map<String,String> result;
-        try{
-            result=stream(BINANCE+"exchangeInfo?permissions=SPOT&showPermissionSets=false&symbolStatus=TRADING",BinanceParser::active);
-        }catch(HttpError e){
-            if(e.status!=400)throw e;
-            result=stream(BINANCE+"exchangeInfo",BinanceParser::active);
-        }
+        Map<String,String> result=stream(TOOBIT+"exchangeInfo",ToobitParser::active);
         catalog=Collections.unmodifiableMap(result);catalogTime=System.currentTimeMillis();
         return catalog;
     }
-    static Snapshot binance() throws Exception {
+    static Snapshot toobit() throws Exception {
         final Map<String,String> active;
         try{active=activeCatalog();}catch(Exception e){throw new IOException("exchangeInfo: "+e.getMessage(),e);}
-        List<BinanceParser.Ticker> tickers;
-        try{
-            try{tickers=stream(BINANCE+"ticker/24hr?type=MINI&symbolStatus=TRADING",r->BinanceParser.tickers(r,active));}
-            catch(HttpError e){if(e.status!=400)throw e;tickers=stream(BINANCE+"ticker/24hr",r->BinanceParser.tickers(r,active));}
-        }catch(Exception e){throw new IOException("ticker/24hr: "+e.getMessage(),e);}
+        List<ToobitParser.Ticker> tickers=stream(QUOTE+"ticker/24hr",r->ToobitParser.tickers(r,active));
         Snapshot s=new Snapshot();
-        for(BinanceParser.Ticker t:tickers){
+        for(ToobitParser.Ticker t:tickers){
             Quote q=new Quote(t.symbol,t.base,t.price,t.change,t.volume,t.closeTime,t.count);s.rows.add(q);s.byBase.put(q.base,q);
         }
         s.expected=active.size();s.received=System.currentTimeMillis();return s;
@@ -156,22 +145,34 @@ final class Market {
         if(!Double.isFinite(Double.parseDouble(p))||!(Double.parseDouble(p)>0)||time<=0)throw new IOException("Invalid trade");
         return new Trade(p,time);
     }
-    static Indicators.Result technical(String symbol,String frame) throws Exception {return technicalOn(BINANCE,symbol,frame);}
-    static Indicators.Result technicalOn(String base,String symbol,String frame) throws Exception {
-        if(!Arrays.asList(FRAMES).contains(frame))throw new IOException("Invalid interval");
-        // Server time before candle fetch: never treat a candle that was open at request start as closed.
-        long now=new JSONObject(get(base+"time")).getLong("serverTime");
-        JSONArray a=new JSONArray(get(base+"klines?symbol="+URLEncoder.encode(symbol,"UTF-8")+"&interval="+frame+"&limit=251"));
-        ArrayList<Indicators.Candle> c=new ArrayList<>();
-        for(int i=0;i<a.length();i++){
-            JSONArray row=a.getJSONArray(i);
-            long closeAt=row.getLong(6);
-            if(closeAt>=now)continue;
-            c.add(new Indicators.Candle(row.getDouble(1),row.getDouble(2),row.getDouble(3),row.getDouble(4),row.getDouble(5),closeAt));
+    private static long syncAt,server;
+    static synchronized long now()throws Exception{
+        long t=android.os.SystemClock.elapsedRealtime();
+        if(server==0||t-syncAt>60000){
+            long value=new JSONObject(get(TOOBIT+"time")).getLong("serverTime");
+            if(Math.abs(value-System.currentTimeMillis())>60000)throw new IOException("زمان گوشی را بررسی کنید");
+            server=value;syncAt=android.os.SystemClock.elapsedRealtime();
         }
-        long period="15m".equals(frame)?900000L:"1h".equals(frame)?3600000L:"4h".equals(frame)?14400000L:86400000L;
-        if(c.isEmpty() || now-c.get(c.size()-1).time>period+60000L)throw new IOException("Stale candles");
-        Indicators.validateSpacing(c,period);return Indicators.calculate(c);
+        return server+android.os.SystemClock.elapsedRealtime()-syncAt;
+    }
+    static List<Indicators.Candle> closed(String symbol,String frame,int limit)throws Exception{
+        if(!Arrays.asList(FRAMES).contains(frame))throw new IOException("Invalid interval");
+        long now=now(),period=PaperSignal.period(frame);
+        JSONArray rows=new JSONArray(get(QUOTE+"klines?symbol="+URLEncoder.encode(symbol,"UTF-8")+"&interval="+frame+"&limit="+limit));
+        ArrayList<Indicators.Candle> c=new ArrayList<>();
+        for(int i=0;i<rows.length();i++){
+            JSONArray row=rows.getJSONArray(i);
+            long closeAt=row.getLong(0)+period-1;
+            if(closeAt>=now)continue;
+            double o=row.getDouble(1),h=row.getDouble(2),l=row.getDouble(3),v=row.getDouble(5),x=row.getDouble(4);
+            if(!(l>0&&h>=Math.max(o,x)&&l<=Math.min(o,x)&&v>=0&&Double.isFinite(h+v)))throw new IOException("Bad OHLCV");
+            c.add(new Indicators.Candle(o,h,l,x,v,closeAt));
+        }
+        c.sort(Comparator.comparingLong(k->k.time));
+        if(c.isEmpty()||now-c.get(c.size()-1).time>period+60000)throw new IOException("Stale candles");
+        Indicators.validateSpacing(c,period);return c;
+    }
+    static Indicators.Result technical(String symbol,String frame)throws Exception{
+        return Indicators.calculate(closed(symbol,frame,251));
     }
 }
-

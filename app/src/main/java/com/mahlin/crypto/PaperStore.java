@@ -16,14 +16,19 @@ final class PaperStore {
             if(in.available()>2*1024*1024)throw new IOException("Ledger size invalid");
             PaperLedger.Account a=GSON.fromJson(new InputStreamReader(in,StandardCharsets.UTF_8),PaperLedger.Account.class);
             if(a==null||!Double.isFinite(a.cash)||a.cash<0||a.open==null||a.history==null||a.used==null)throw new IOException("Invalid ledger");
-            if(a.riskRulesVersion==0){
-                a.riskRulesVersion=1;a.auto=false;a.autoRiskPercent=.5;
+            if(a.riskRulesVersion<2){
+                a.riskRulesVersion=2;a.auto=false;a.starting=10000;a.autoMargin=10;
+                for(PaperLedger.Position p:a.open){
+                    p.fundingThrough=System.currentTimeMillis();
+                    for(PaperLedger.Position old:a.history)if(old.partial&&p.id.equals(old.id))p.banked+=old.pnl;
+                    p.target=p.targetPrice();
+                }
                 a.lastStatus="قواعد جدید مدیریت سرمایه؛ ربات را دوباره فعال کنید";
                 for(PaperLedger.Position p:a.open)PaperLedger.configure(p);
                 PaperLedger.rollDay(a,System.currentTimeMillis());save(c,a);
             }
             return a;
-        }catch(FileNotFoundException e){if(f.getBaseFile().exists())throw new IllegalStateException("دفتر دمو قابل خواندن نیست");PaperLedger.Account a=new PaperLedger.Account();a.riskRulesVersion=1;return a;}
+        }catch(FileNotFoundException e){if(f.getBaseFile().exists())throw new IllegalStateException("دفتر دمو قابل خواندن نیست");PaperLedger.Account a=new PaperLedger.Account();a.riskRulesVersion=2;return a;}
         catch(Exception e){throw new IllegalStateException("دفتر دمو قابل خواندن نیست؛ بازنشانی خودکار انجام نشد",e);}
     }
     private static void save(Context c,PaperLedger.Account a){
