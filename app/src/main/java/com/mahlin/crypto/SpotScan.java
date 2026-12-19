@@ -3,8 +3,34 @@ package com.mahlin.crypto;
 import java.util.*;
 
 final class SpotScan {
+    private static volatile Market.Snapshot last;
+    private static Indicators.Result btc;
+    private static synchronized Indicators.Result benchmark()throws Exception{
+        if(btc==null||Market.now()-btc.time>=3600000L)btc=Market.technical("BTCUSDT","1h");
+        return btc;
+    }
+    static String context(Indicators.Result h){
+        int n=h.closes.length-1,lo=n-5,hi=n-5;
+        for(int i=n-20;i<n-5;i++){
+            if(h.closes[i]<h.closes[lo])lo=i;
+            if(h.closes[i]>h.closes[hi])hi=i;
+        }
+        String info="";
+        if(h.close<h.closes[lo]){
+            if(h.rsi>h.rsiLine[lo])info+=" • واگرایی مثبت RSI";
+            if(h.macd>h.macdLine[lo])info+=" • واگرایی مثبت MACD";
+        }else if(h.close>h.closes[hi]){
+            if(h.rsi<h.rsiLine[hi])info+=" • واگرایی منفی RSI";
+            if(h.macd<h.macdLine[hi])info+=" • واگرایی منفی MACD";
+        }
+        Indicators.Candle k=h.candles[n];
+        if(k.high>h.resistance)info+=h.close>h.resistance?" • شکست مقاومت":" • شکست ناموفق سقف";
+        if(k.low<h.support)info+=h.breakDown?" • شکست حمایت":" • شکست ناموفق کف";
+        if(h.volumeRatio>1.5)info+=" • جهش حجم";
+        return info;
+    }
     static List<String> universe()throws Exception{
-        Market.Snapshot snap=Market.toobit();
+        Market.Snapshot snap=Market.toobit();last=snap;
         Map<String,Double> movement=new HashMap<>();
         for(Market.Quote q:snap.rows)movement.put(q.symbol,Math.abs(q.change));
         List<String> all=new ArrayList<>(Market.activeCatalog().keySet());
@@ -32,12 +58,26 @@ final class SpotScan {
         p.redWeek=w.close<w.open;
         p.rank=p.score*10+(p.redWeek?8:0);
         p.confirmation=(p.redWeek?"هفته بسته قرمز":"هفته بسته غیرقرمز")+String.format(Locale.US," • 1h %+.2f%%",h.change);
-        if(!p.redWeek&&!p.eligible())return p;
+        Market.Snapshot snapshot=last;
+        Market.Quote ticker=snapshot==null?null:snapshot.byBase.get(PaperMarket.base(s));
+        if(ticker!=null)p.confirmation+=String.format(Locale.US," • 24h %+.2f%%",ticker.change);
+        p.confirmation+=context(h);
+        if(!p.redWeek&&!p.eligible()){
+            List<Indicators.Candle> four=Market.closed(s,"4h",3);
+            Indicators.Candle k=four.get(four.size()-1);
+            p.confirmation+=String.format(Locale.US," • 4h %+.2f%%",100*(k.close/k.open-1));
+            return p;
+        }
         Indicators.Result f=Market.technical(s,"4h"),d=Market.technical(s,"1d"),m=Market.technical(s,"15m");
         p.aligned=PaperSignal.confirmed(p,f,Market.now());
         p.confirmation+=String.format(Locale.US," • 4h %+.2f%% • 1d %+.2f%% • 15m %+.2f%%",f.change,d.change,m.change);
         if(!p.eligible())return p;
+        Indicators.Result b=benchmark();
         int dir=p.direction();
+        boolean alignedBTC=dir*(b.close-b.ema20)>0;
+        p.confirmation+=alignedBTC?" • BTC هم‌جهت":" • BTC مخالف";
+        if(alignedBTC)p.rank+=5;
+        if(!alignedBTC&&!p.aligned){p.side="WAIT";p.reason="مخالفت روند بیت‌کوین و ۴ساعته";return p;}
         if(dir*(m.close-m.ema20)<0||dir*(d.close-d.ema20)<0&&!p.aligned){
             p.side="WAIT";p.reason="تأیید چندبازه‌ای کافی نیست";return p;
         }

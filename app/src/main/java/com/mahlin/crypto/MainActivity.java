@@ -516,6 +516,7 @@ public class MainActivity extends Activity {
         }
         String market=detailFuture?PaperSignal.FUTURES:PaperSignal.SPOT;
         PaperSignal.Plan plan=PaperSignal.evaluate(selectedSymbol,market,frame,r);
+        plan.leverage=SpotScan.leverage(plan,lev);
         heading("سناریوی معامله دمو");
         LinearLayout c=card(body);put(c,text(signalLabel(plan)+"  |  "+plan.score+"/4 شرط",17,plan.eligible()?GOLD:MUTED));
         put(c,text(plan.reason,13,MUTED));levels(c,plan);
@@ -557,6 +558,7 @@ public class MainActivity extends Activity {
                 if(!verified.eligible()||!verified.side.equals(plan.side)||!plan.fresh(System.currentTimeMillis()))
                     throw new IllegalArgumentException("سیگنال اسپات در بررسی مجدد تأیید نشد");
                 PaperMarket.Price q=PaperMarket.quote(plan.symbol,plan.market);
+                if(!plan.inZone(q.price))throw new IllegalArgumentException("قیمت از محدوده نمایش داده شده خارج شد");
                 PaperLedger.Position p=PaperStore.transact(this,a->PaperLedger.open(a,verified,q,margin,risk,"MANUAL",managed,System.currentTimeMillis()));
                 boolean ok=false;try{ok=PaperJob.schedule(this);}catch(Exception ignored){}final boolean scheduled=ok;
                 handler.post(()->{if(isDestroyed())return;demoPrices.put(q.key(),q);demoBusy=false;demoToast("پوزیشن دمو "+p.symbol+" باز شد • مارجین "+n(p.margin)+" USDT"+(scheduled?"":" • پایش پس‌زمینه فعال نشد"));
@@ -601,7 +603,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){handler.post(()->{if(isDestroyed())return;demoBusy=false;demoError=e instanceof IllegalArgumentException?e.getMessage():message(e);demoToast(demoError);if(page.equals("demo")||page.equals("detail"))render();});}
         });
     }
-    int lev=1,scanPage;
+    int lev=1,scanPage; boolean onlyRed;
     String progress="";
     TextView progressView;
     void leverageControls(LinearLayout parent){
@@ -624,7 +626,7 @@ public class MainActivity extends Activity {
         final String market=demoMarket,raw=demoSymbol;
         final int choice=lev;
         demoScanning=true;demoError="";final long request=++demoScanRequest;
-        demoPlans.clear();demoPrices.clear();scanPage=0;progress="دریافت بازار اسپات توبیت…";root.requestFocus();render();
+        demoPlans.clear();demoPrices.clear();onlyRed=false;scanPage=0;progress="دریافت بازار اسپات توبیت…";root.requestFocus();render();
         exec.execute(()->{
             int failed=0,done=0,total=0;
             String error="";
@@ -753,7 +755,7 @@ public class MainActivity extends Activity {
         boolean stale=false;long now=System.currentTimeMillis();for(PaperLedger.Position p:a.open)if(now-p.lastTime>120000L||p.lastTime>now+60000L)stale=true;
         if(stale)put(wallet,text("بعضی قیمت‌ها قدیمی‌اند؛ ارزش حساب برآوردی است.",12,RED));
         if(!demoError.isEmpty())note(demoError);
-        LinearLayout m=horizontal();option(m,"اسپات",demoMarket.equals(PaperSignal.SPOT),()->{if(!demoScanning){demoMarket=PaperSignal.SPOT;demoPlans.clear();render();}});option(m,"فیوچرز",demoMarket.equals(PaperSignal.FUTURES),()->{if(!demoScanning){demoMarket=PaperSignal.FUTURES;demoPlans.clear();render();}});put(body,m);
+        LinearLayout m=horizontal();option(m,"اسپات",demoMarket.equals(PaperSignal.SPOT),()->{if(!demoScanning){progress="";scanPage=0;demoMarket=PaperSignal.SPOT;demoPlans.clear();render();}});option(m,"فیوچرز",demoMarket.equals(PaperSignal.FUTURES),()->{if(!demoScanning){progress="";scanPage=0;demoMarket=PaperSignal.FUTURES;demoPlans.clear();render();}});put(body,m);
         LinearLayout tabs=horizontal();
         option(tabs,"فرصت‌ها",demoTab.equals("opportunities"),()->{demoTab="opportunities";render();});
         option(tabs,"باز ("+a.open.size()+")",demoTab.equals("positions"),()->{demoTab="positions";render();});
@@ -780,6 +782,7 @@ public class MainActivity extends Activity {
         }
         Switch autoSwitch=new Switch(this);autoSwitch.setText(enabled?"ربات دمو فعال • "+demoLabel(a.autoMarket):"ربات خودکار دمو");autoSwitch.setTextColor(INK);autoSwitch.setChecked(enabled);put(autoCard,autoSwitch);
         autoSwitch.setOnCheckedChangeListener((b,x)->autoPaper(x));
+        if(enabled&&PaperSignal.FUTURES.equals(a.autoMarket))put(autoCard,text("اهرم فعال ربات • "+(a.autoLeverage==0?"خودکار":a.autoLeverage+"×"),13,GOLD));
         if(enabled)put(autoCard,text("فعال تا: "+(a.autoUntil==Long.MAX_VALUE?"خاموش کردن دستی":time(a.autoUntil))+" • "+riskLabel(a.autoRiskPercent)+" • سقف "+n(a.autoMargin)+" USDT",12,GOLD));
         if(enabled)put(autoCard,text("فیلتر ۴ساعته: "+(a.autoConfirm?"فعال":"خاموش")+" | مدیریت پله‌ای: "+(a.autoManaged?"فعال":"خاموش"),12,MUTED));
         if(enabled)put(autoCard,text(PaperRunner.running?"پایش سریع پس‌زمینه فعال":"پایش دوره‌ای اندروید؛ برای پایش سریع برنامه را باز نگه دار تا سرویس فعال شود",12,PaperRunner.running?GREEN:GOLD));
@@ -832,6 +835,11 @@ public class MainActivity extends Activity {
         LinearLayout scan=horizontal();Button one=btn(demoScanning?"در حال تحلیل…":"تحلیل نماد",()->scanDemo(false));one.setEnabled(!demoScanning);scan.addView(one,new LinearLayout.LayoutParams(0,-2,1));Button all=btn("اسکن کل اسپات",()->scanDemo(true));all.setEnabled(!demoScanning);LinearLayout.LayoutParams al=new LinearLayout.LayoutParams(0,-2,1);al.leftMargin=dp(4);scan.addView(all,al);put(body,scan);
         progressView=text(progress,13,MUTED);put(body,progressView);
         ArrayList<PaperSignal.Plan> ranked=new ArrayList<>(demoPlans.values());
+        if(!demoPlans.isEmpty()){
+            Switch red=new Switch(this);red.setText("فقط هفته‌های قرمز");red.setTextColor(INK);red.setChecked(onlyRed);put(body,red);
+            red.setOnCheckedChangeListener((button,checked)->{onlyRed=checked;scanPage=0;render();});
+            if(onlyRed)ranked.removeIf(p->!p.redWeek);
+        }
         ranked.sort((x,y)->Integer.compare(y.rank,x.rank));
         if(ranked.size()>12){
             LinearLayout pages=horizontal();
