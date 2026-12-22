@@ -27,6 +27,27 @@ td{font-variant-numeric:tabular-nums}td button{padding:5px 10px}.tablewrap{max-h
 #ohlc{font:13px/1.8 monospace;min-height:24px;color:var(--mint);direction:ltr}
 #chart{cursor:crosshair}#chartStatus{margin-top:12px}
 @media(max-width:850px){nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}nav button{font-size:13px;padding:9px 2px}.panel{padding:12px}.layout{grid-template-columns:minmax(0,1fr)}header{flex-wrap:wrap;margin-bottom:8px}.metric{font-size:18px;overflow-wrap:anywhere}.indicators strong{font-size:13px}.grid{gap:8px}.badge{padding:4px 9px}.line label{min-width:118px}.chartform label{min-width:85px}main{padding:10px}}
+
+/* MAHLIN visual refresh: local CSS only, no external resources */
+:root{--bg:#0b1220;--panel:#142033;--line:#34445d;--text:#f1f5ff;--muted:#b2bfd3;--mint:#45dfb3;--amber:#ffd078;--red:#ff91a4}
+body{background:radial-gradient(ellipse at 85% 0%,#18364a 0%,transparent 48%),#0b1220}
+main{max-width:1440px}header{padding:16px 18px;background:#142033;border:1px solid var(--line);border-radius:18px}
+.logo{background:linear-gradient(145deg,#145d62,#18364a);border-color:#45dfb3;color:#eafff8}
+.panel{border-radius:16px;background:var(--panel);box-shadow:0 5px 18px #0002}
+.grid .panel{background:linear-gradient(145deg,#192b42,#142033);border-top:3px solid #45dfb3}
+.grid .panel:nth-child(2){border-top-color:#79baff}.grid .panel:nth-child(3){border-top-color:#bca7ff}.grid .panel:nth-child(4){border-top-color:#ffd078}
+.metric{font-variant-numeric:tabular-nums}
+nav{background:#142033;border:1px solid var(--line);gap:8px;padding:8px}
+nav .sel{background:#1b514e;border-color:#45dfb3;color:#d9fff3}
+button{background:#23354e;border-color:#425674;min-height:38px}button.primary{background:#45dfb3;color:#082b25}
+button.stop{background:#432438;border-color:#a55369;color:#ffd5df}
+#spotBot{border-color:#45dfb3;color:#9af5d9}#futuresBot{border-color:#ffd078;color:#ffe1a4}
+input:not([type=checkbox]),select,.chart-box,.indicators>div{background:#0d1829}
+.status{background:#0e1a2c;border-color:#40546f}progress{accent-color:var(--mint)}
+tbody tr:nth-child(even){background:#ffffff04}tbody tr:hover{background:#263b52}
+th{color:#c2d0e5}h2{border-right:3px solid #79baff;padding-right:9px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffd078;outline-offset:2px}
+@media(max-width:850px){header{padding:10px}.panel{border-radius:12px}nav{gap:4px;padding:5px}nav button{white-space:normal;min-height:44px}.grid .panel{padding:10px}}
 </style>
 </head>
 <body><main>
