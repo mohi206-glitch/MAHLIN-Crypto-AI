@@ -35,3 +35,10 @@ Independent implementation inspired by publicly described trading-management con
 - Official APKs must keep applicationId com.mahlin.crypto.release and the SHA-256 certificate pinned in release-cert.sha256, and raise versionCode for each new release (2.6 = 8; 2.5 = 7; 2.4 = 6; 2.3 = 5). App label is stable; displayed version and CI filenames are derived from Gradle versionName. No ledger or settings schema changes in 2.6.
 - CI verifies identity/version from the compiled APK and refuses certificate mismatches. If private release secrets are unavailable, it uploads only unsigned signing input, not an installable QA APK. Sign the aligned artifact with the original protected key, then verify the pinned certificate before distributing. Never create a replacement signing key for an update. If the private key is lost, the existing signature cannot be reproduced.
 - Android supports an in-place update when the package, certificate and version code are compatible: https://developer.android.com/google/play/app-updates.
+
+
+## 2.8 online (beta)
+- Windows and mobile/desktop browser dashboard using the same Java Toobit paper ledger and signal engine. New server ledger is independent from existing Android ledger. No real orders or exchange credentials.
+- Shared ADX14, rolling VWAP20, OBV change over 20 closed candles and raw Stoch RSI14 in Android analysis and web. The new indicators are descriptive, not new untested auto-entry rules.
+- The web panel binds to localhost; use authenticated Tailscale Serve HTTPS for private access, not Funnel. Android adds a shortcut to that panel while retaining the local interface.
+- Windows portable app-image and tests: see [Persian setup guide](server/README.fa.md). The beta is not yet verified on physical Windows or Android devices.
