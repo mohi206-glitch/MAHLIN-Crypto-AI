@@ -103,14 +103,18 @@ jobs:
             $headers['X-Mahlin-Action']='1'
             $config='{"market":"SPOT","leverage":1,"margin":10,"risk":0.5,"hours":2,"confirm":false,"managed":false}'
             Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/scan' -Method Post -Headers $headers -ContentType 'application/json' -Body $config | Out-Null
+            $fc=$config.Replace('SPOT','FUTURES')
+            Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/scan' -Method Post -Headers $headers -ContentType 'application/json' -Body $fc | Out-Null
             for($i=0;$i -lt 15;$i++){
               Start-Sleep -Seconds 2
               $probe=Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/state' -Headers $headers -TimeoutSec 5
-              if($probe.scanError -or $probe.state.scanned -gt 0){break}
+              if(($probe.engines.SPOT.error -or $probe.state.spot.scanned -gt 0) -and ($probe.engines.FUTURES.error -or $probe.state.futures.scanned -gt 0)){break}
             }
-            if($probe.state.account.auto -or $probe.state.account.open.Count -gt 0){throw 'Manual scan must not trade'}
-            Write-Host ("Market probe: active={0}, scanned={1}, failures={2}, details={3}" -f $probe.state.total,$probe.state.scanned,$probe.state.failures,$probe.scanError)
-            if(!$probe.state.scanned -or $probe.state.failures -eq $probe.state.scanned){Write-Warning 'Live market scan unconfirmed on runner'}
+            if($probe.state.spot.auto -or $probe.state.account.open.Count -gt 0){throw 'Manual scan must not trade'}
+            Write-Host ("Market probe: active={0}, scanned={1}, failures={2}, details={3}" -f $probe.state.spot.total,$probe.state.spot.scanned,$probe.state.spot.failures,$probe.engines.SPOT.error)
+            if(!$probe.state.spot.scanned -or $probe.state.spot.failures -eq $probe.state.spot.scanned){Write-Warning 'Live market scan unconfirmed on runner'}
+            Write-Host ("Futures probe: active={0}, scanned={1}, failures={2}, details={3}" -f $probe.state.futures.total,$probe.state.futures.scanned,$probe.state.futures.failures,$probe.state.futures.scanStatus)
+            Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/stop' -Method Post -Headers $headers -ContentType 'application/json' -Body $fc | Out-Null
             node server/windows/test-panel.cjs
             if ($LASTEXITCODE -ne 0) {throw 'Web dashboard test failed'}
             Stop-Service -Name MAHLINServer

@@ -8,6 +8,30 @@ import java.net.http.*;
 import com.sun.net.httpserver.HttpServer;
 
 public class ServerTest {
+    @Test public void independentBots() throws Exception{
+        Path dir=Files.createTempDirectory("dual");
+        try(ServerStore store=new ServerStore(dir);ServerEngine e=new ServerEngine(store,fake())){
+            e.configure("SPOT",5,10,0,false,false,2,true);
+            e.configure("FUTURES",3,12,.5,false,true,8,true);
+            e.spot.scan();e.futures.scan();
+            var state=store.snapshot();
+            assertTrue(state.spot.auto&&state.futures.auto);
+            assertEquals(1,state.spot.autoLeverage);assertEquals(3,state.futures.autoLeverage);
+            assertEquals(3,state.spot.scanned);assertEquals(3,state.futures.scanned);
+            assertEquals(5,state.account.open.size());
+            assertEquals(2,state.account.open.stream().filter(p->p.market.equals("FUTURES")).count());
+            e.spot.stop();e.futures.scan();
+            assertFalse(store.snapshot().spot.auto);assertTrue(store.snapshot().futures.auto);
+            e.configure("SPOT",1,10,0,false,false,2,false);e.spot.scan();
+            assertEquals(12,store.snapshot().spot.manualRemaining);assertEquals(6,store.snapshot().futures.scanned);
+        }
+        try(ServerStore store=new ServerStore(dir);ServerEngine e=new ServerEngine(store,fake())){
+            assertTrue(store.snapshot().futures.auto);
+            e.futures.stop();
+            assertEquals(12,store.snapshot().spot.manualRemaining);
+            assertEquals(5,store.snapshot().account.open.size());
+        }
+    }
     @Test public void v3Position()throws Exception{
         try(ServerStore store=new ServerStore(Files.createTempDirectory("position"));ServerEngine engine=new ServerEngine(store,fake())){
             var plan=fake().plan("BTCUSDT","SPOT",1);
@@ -26,11 +50,11 @@ public class ServerTest {
     }
     @Test public void migration()throws Exception{
         Path dir=Files.createTempDirectory("legacy");
-        var s=new ServerStore.State();s.account.cash=174;s.account.auto=true;s.manualRemaining=8;
+        var s=new ServerStore.State();s.account.cash=174;s.account.auto=true;
         String old=ServerStore.JSON.toJson(s);Files.writeString(dir.resolve("ledger.json"),old);
         try(ServerStore store=new ServerStore(dir)){
             assertEquals(174,store.snapshot().account.cash,0);
-            assertFalse(store.snapshot().account.auto);assertEquals(0,store.snapshot().manualRemaining);
+            assertFalse(store.snapshot().spot.auto);assertEquals(0,store.snapshot().spot.manualRemaining);
             try(var files=Files.list(dir.resolve("backups"))){
                 assertEquals(old,Files.readString(files.filter(p->p.getFileName().toString().startsWith("before-v3")).findFirst().get()));
             }
@@ -40,13 +64,13 @@ public class ServerTest {
     }
     @Test public void repeatedScanPreservesProgress() throws Exception{
         try(ServerStore store=new ServerStore(Files.createTempDirectory("scan"));ServerEngine engine=new ServerEngine(store,fake())){
-            engine.configure("SPOT",1,10,.5,false,false,2,false);engine.scan();
+            engine.configure("SPOT",1,10,.5,false,false,2,false);engine.spot.scan();
             try{engine.configure("SPOT",1,10,.5,false,false,2,false);fail();}catch(IllegalArgumentException ok){}
-            assertEquals(3,store.snapshot().scanned);
-            for(int i=0;i<4;i++)engine.scan();
-            assertEquals(15,store.snapshot().scanned);assertEquals(0,store.snapshot().manualRemaining);
+            assertEquals(3,store.snapshot().spot.scanned);
+            for(int i=0;i<4;i++)engine.spot.scan();
+            assertEquals(15,store.snapshot().spot.scanned);assertEquals(0,store.snapshot().spot.manualRemaining);
             assertTrue(store.snapshot().account.open.isEmpty());
-            assertEquals(2,store.snapshot().durationHours);
+            assertEquals(2,store.snapshot().spot.durationHours);
         }
     }
     @Test public void manualAndSettings() throws Exception {
@@ -60,7 +84,7 @@ public class ServerTest {
             input.addProperty("signal","stale");input.addProperty("expectedLev",1);
             try{engine.desk.manual(input,true);fail();}catch(IllegalArgumentException ok){}
             assertTrue(store.snapshot().account.open.isEmpty());
-            assertFalse(store.snapshot().account.auto);
+            assertFalse(store.snapshot().spot.auto);
             assertEquals(0,PaperReport.analyze(store.snapshot().account,System.currentTimeMillis()).all.count);
         }
         try(ServerStore store=new ServerStore(dir)){assertTrue(store.snapshot().watch.contains("BTCUSDT"));}
@@ -97,11 +121,11 @@ public class ServerTest {
     };}
     @Test public void scanDoesNotTradeAndStopDisarms() throws Exception{
         try(ServerStore store=new ServerStore(Files.createTempDirectory("mahlin-engine"));ServerEngine engine=new ServerEngine(store,fake())){
-            engine.configure("SPOT",1,10,0,false,false,8,false);engine.scan();
-            assertEquals(3,store.snapshot().opportunities.size());assertEquals(0,store.snapshot().account.open.size());
-            engine.configure("SPOT",1,10,0,false,false,8,true);engine.scan();
+            engine.configure("SPOT",1,10,0,false,false,8,false);engine.spot.scan();
+            assertEquals(3,store.snapshot().spot.opportunities.size());assertEquals(0,store.snapshot().account.open.size());
+            engine.spot.stop();engine.configure("SPOT",1,10,0,false,false,8,true);engine.spot.scan();
             assertEquals(3,store.snapshot().account.open.size());
-            engine.stop();assertFalse(store.snapshot().account.auto);engine.scan();
+            engine.spot.stop();assertFalse(store.snapshot().spot.auto);engine.spot.scan();
             assertEquals(3,store.snapshot().account.open.size());
         }
     }
@@ -117,7 +141,7 @@ public class ServerTest {
                 assertEquals(200,c.send(HttpRequest.newBuilder(url).header("Authorization",auth).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
                 URI stop=url.resolve("/api/stop");
                 assertEquals(403,c.send(HttpRequest.newBuilder(stop).header("Authorization",auth).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString("{}")).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
-                assertEquals(200,c.send(HttpRequest.newBuilder(stop).header("Authorization",auth).header("Content-Type","application/json").header("X-Mahlin-Action","1").POST(HttpRequest.BodyPublishers.ofString("{}")).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
+                assertEquals(200,c.send(HttpRequest.newBuilder(stop).header("Authorization",auth).header("Content-Type","application/json").header("X-Mahlin-Action","1").POST(HttpRequest.BodyPublishers.ofString("{\"market\":\"SPOT\"}")).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
             }finally{http.stop(0);}
         }
     }

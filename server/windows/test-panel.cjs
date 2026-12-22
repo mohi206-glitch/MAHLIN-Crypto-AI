@@ -35,8 +35,18 @@ const fs=require('node:fs');
  await page.selectOption('#hours','2');
  await send('start','start');
  await page.locator('#robotStatus').filter({hasText:'ورود خودکار روشن'}).waitFor();
+ await page.locator('#futuresBot:enabled').click();
+ await page.selectOption('#leverage','3');
+ await send('start','start');
+ await page.locator('#futuresBot:enabled').filter({hasText:'روشن'}).waitFor();
+ await page.locator('#spotBot:enabled').filter({hasText:'روشن'}).click();
+ await send('stop','stop');
+ await page.locator('#spotBot:enabled').filter({hasText:'خاموش'}).waitFor();
+ await page.locator('#futuresBot:enabled').filter({hasText:'روشن'}).click();
+ if(await page.inputValue('#leverage')!=='3')throw Error('Futures settings lost');
  await send('stop','stop');
  await page.locator('#start:enabled').waitFor();
+ console.log('Dual robots independent start and stop OK',width);
  await tabs.nth(6).click();
  const values=await page.evaluate(()=>{
  const copy=JSON.parse(JSON.stringify(last));

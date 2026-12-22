@@ -10,18 +10,33 @@ import java.util.function.Function;
 
 final class ServerStore implements AutoCloseable {
     static final Gson JSON = new Gson();
-    static final class State {
-        PaperLedger.Account account = new PaperLedger.Account();
-        int schema;
-        ArrayList<double[]> curve=new ArrayList<>();
+    static final class Bot {
+        String autoMarket,autoPause="";
+        int autoLeverage=1,scanOffset;
+        double autoMargin=10,autoRiskPercent=.5;
+        boolean auto,autoConfirm,autoManaged;
+        long autoUntil;
+        Bot(){}
+        Bot(String market){autoMarket=market;}
         long generation;
-        String scanStatus = "هنوز اسکن نشده", quoteStatus = "در انتظار بررسی";
-        long lastScan, lastQuote;
+        String scanStatus = "هنوز اسکن نشده";
+        long lastScan;
         int total, scanned, failures;
         ArrayList<PaperSignal.Plan> opportunities = new ArrayList<>();
         int manualRemaining;
         int durationHours=-1;
         long scanStarted;
+    }
+    static final class State {
+        PaperLedger.Account account = new PaperLedger.Account();
+        int schema;
+        ArrayList<double[]> curve=new ArrayList<>();
+        String quoteStatus="در انتظار بررسی";
+        long lastQuote;
+        Bot spot=new Bot("SPOT"), futures=new Bot("FUTURES");
+        Bot bot(String market){
+            return switch(market){case "SPOT"->spot;case "FUTURES"->futures;default->throw new IllegalArgumentException("بازار نامعتبر");};
+        }
         LinkedHashSet<String> watch=new LinkedHashSet<>();
         {for(String base:Market.WATCH)watch.add(base+"USDT");}
         boolean alertsOn;
@@ -50,15 +65,19 @@ final class ServerStore implements AutoCloseable {
                 if(state.schema>3)throw new IOException("Newer ledger");
                 if(state.schema<3){
                     backup("before-v3-"+System.currentTimeMillis());
-                    state.account.auto=false;state.manualRemaining=0;state.generation++;
-                    state.opportunities.clear();state.scanStatus="ارتقا انجام شد • برای شروع دوباره تنظیمات را بررسی کنید";
+                    var old=state.account;
+                    var bot=state.bot(old.autoMarket);
+                    bot.autoLeverage=old.autoLeverage;bot.autoMargin=old.autoMargin;bot.autoRiskPercent=old.autoRiskPercent;
+                    bot.autoConfirm=old.autoConfirm;bot.autoManaged=old.autoManaged;
+                    old.auto=false;
+                    bot.scanStatus="ارتقا انجام شد • برای شروع دوباره تنظیمات را بررسی کنید";
                     state.schema=3;save(state);
                 }
             }else{state=new State();state.schema=3;save(state);}
         }catch(Exception e){close();throw new IOException("Cannot read existing ledger; no reset performed", e);}
     }
     private static void validate(State s) throws IOException {
-        if(s==null||s.account==null||s.opportunities==null||s.account.open==null||s.account.history==null||s.account.used==null||
+        if(s==null||s.spot==null||s.futures==null||!"SPOT".equals(s.spot.autoMarket)||!"FUTURES".equals(s.futures.autoMarket)||s.account==null||s.spot.opportunities==null||s.futures.opportunities==null||s.account.open==null||s.account.history==null||s.account.used==null||
             !Double.isFinite(s.account.cash)||s.account.cash<0||!Double.isFinite(s.account.starting)||s.account.starting<=0)
             throw new IOException("Invalid ledger");
         for(PaperLedger.Position p:s.account.open)

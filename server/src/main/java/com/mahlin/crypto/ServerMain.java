@@ -125,9 +125,9 @@ public final class ServerMain {
                         p.get("hours").getAsBigDecimal().intValueExact(),"/api/start".equals(path));
                     json(x,200,Map.of("ok",true));return;
                 }
-                if("/api/stop".equals(path)){engine.stop();json(x,200,Map.of("ok",true));return;}
+                if("/api/stop".equals(path)){engine.runner(p.get("market").getAsString()).stop();json(x,200,Map.of("ok",true));return;}
                 if("/api/manage".equals(path)){
-                    engine.manage(p.get("id").getAsString(),p.get("percent").getAsInt(),p.get("qty").getAsDouble());
+                    engine.manage(p.get("id").getAsString(),p.get("percent").getAsBigDecimal().intValueExact(),p.get("qty").getAsDouble());
                     json(x,200,Map.of("ok",true));return;
                 }
                 if("/api/close".equals(path)){String id=p.get("id").getAsString();if(!id.matches("P[0-9]{1,19}"))throw new IllegalArgumentException("شناسه نامعتبر");
@@ -144,7 +144,9 @@ public final class ServerMain {
         ServerStore.State s=store.snapshot();PaperLedger.Account a=s.account;long now=System.currentTimeMillis();
         Map<String,Object> m=new LinkedHashMap<>();m.put("version","3.0.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
         m.put("equity",a.equity());m.put("realized",a.realized());m.put("openRisk",a.openRisk());m.put("riskBlock",PaperLedger.autoBlock(a,now));
-        m.put("phase",engine.phase(s.generation));m.put("scanError",engine.scanError());m.put("quoteError",engine.quoteError());
+        m.put("engines",Map.of("SPOT",Map.of("phase",engine.spot.phase(s.spot.generation),"error",engine.spot.scanError()),
+            "FUTURES",Map.of("phase",engine.futures.phase(s.futures.generation),"error",engine.futures.scanError())));
+        m.put("quoteError",engine.quoteError());
         List<Map<String,Object>> positions=new ArrayList<>();
         for(PaperLedger.Position p:a.open)positions.add(Map.of("id",p.id,"breakEven",p.breakEven(),"liquidation",p.liquidationReference(),"net",p.netAt(p.lastPrice),"stale",now-p.lastTime>120000||p.lastTime>now+60000));
         m.put("report",PaperReport.analyze(a,now));m.put("positions",positions);return m;

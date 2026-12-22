@@ -25,21 +25,23 @@ final class ServerEngine implements AutoCloseable {
     }
     final ServerStore store;
     final Feed feed;
-    private final ScheduledExecutorService workers=Executors.newScheduledThreadPool(3);
-    private final AtomicBoolean marking=new AtomicBoolean(), scanning=new AtomicBoolean();
+    private final ScheduledExecutorService workers=Executors.newScheduledThreadPool(4);
+    private final AtomicBoolean marking=new AtomicBoolean();
     private final ExecutorService analysts=Executors.newFixedThreadPool(3);
-    private String catalogMarket="";
-    private List<String> universe=List.of();
-    private long catalogAt;
-    private volatile String scanError="",quoteError="";
+    private volatile String quoteError="";
+    final Runner spot=new Runner("SPOT"),futures=new Runner("FUTURES");
+    Runner runner(String market){
+        return switch(market){case "SPOT"->spot;case "FUTURES"->futures;default->throw new IllegalArgumentException("بازار نامعتبر");};
+    }
     ServerEngine(ServerStore s,Feed f){store=s;feed=f;desk=new ServerDesk(this);}
     final ServerDesk desk;
     void launch(){
         workers.scheduleWithFixedDelay(desk::poll,0,30,TimeUnit.SECONDS);
         workers.scheduleWithFixedDelay(this::markSafely,0,5,TimeUnit.SECONDS);
-        workers.scheduleWithFixedDelay(this::scanSafely,0,3,TimeUnit.SECONDS);
+        workers.scheduleWithFixedDelay(spot::scanSafely,0,3,TimeUnit.SECONDS);
+        workers.scheduleWithFixedDelay(futures::scanSafely,1,3,TimeUnit.SECONDS);
     }
-    boolean expired(PaperLedger.Account a,long now){return a.auto&&now>=a.autoUntil;}
+    boolean expired(ServerStore.Bot a,long now){return a.auto&&now>=a.autoUntil;}
     static String diagnostic(Throwable e){
         for(Throwable c=e;c!=null;c=c.getCause()){
             if(c instanceof Market.HttpError h)return "HTTP "+h.status;
@@ -59,19 +61,12 @@ final class ServerEngine implements AutoCloseable {
         if(!marking.compareAndSet(false,true))return;
         try{mark();quoteError="";}catch(Exception e){quoteError="خطای پایش یا ذخیره: "+diagnostic(e);}finally{marking.set(false);}
     }
-    private volatile String phase="";
-    private volatile long phaseGeneration=-1;
-    String phase(long generation){return generation==phaseGeneration?phase:"";}
-    void scanSafely(){
-        if(!scanning.compareAndSet(false,true))return;
-        try{scan();scanError="";}catch(Exception e){String reason="دریافت بازار یا ذخیره ناموفق: "+diagnostic(e);if(!reason.equals(scanError))System.err.println("Market scan: "+diagnostic(e));scanError=reason;}finally{phase="";scanning.set(false);}
-    }
     String quoteError(){return quoteError;}
-    String scanError(){return scanError;}
+
     void mark(){
         ServerStore.State before=store.snapshot();
         long now=System.currentTimeMillis();
-        if(before.account.open.isEmpty()&&!expired(before.account,now))return;
+        if(before.account.open.isEmpty()&&!expired(before.spot,now)&&!expired(before.futures,now))return;
         int good=0,bad=0,exits=0;String cause="";
         for(PaperLedger.Position p:before.account.open){
             try{
@@ -81,87 +76,108 @@ final class ServerEngine implements AutoCloseable {
             }catch(Exception e){bad++;cause=p.symbol+" "+diagnostic(e);}
         }
         final String status="قیمت معتبر "+good+" | خطا "+bad+" | خروج "+exits+" "+cause;
-        store.transact(s->{long t=System.currentTimeMillis();if(expired(s.account,t)){s.account.auto=false;s.generation++;}
+        store.transact(s->{long t=System.currentTimeMillis();for(var bot:List.of(s.spot,s.futures))if(expired(bot,t)){bot.auto=false;bot.generation++;}
             PaperLedger.rollDay(s.account,t);s.lastQuote=t;s.quoteStatus=status;return null;});
-    }
-    void scan() throws Exception {
-        ServerStore.State start=store.snapshot();
-        if(expired(start.account,System.currentTimeMillis())){
-            store.transact(s->{if(expired(s.account,System.currentTimeMillis())){s.account.auto=false;s.generation++;}return null;});return;
-        }
-        if(!start.account.auto&&start.manualRemaining<=0)return;
-        long now=System.currentTimeMillis();
-        phaseGeneration=start.generation;phase="دریافت فهرست بازارها";
-        if(!catalogMarket.equals(start.account.autoMarket)||universe.isEmpty()||now-catalogAt>600000){
-            List<String> active=new ArrayList<>(new LinkedHashSet<>(feed.universe(start.account.autoMarket)));
-            // Keep stable order so a red-week preference within each batch never starves other symbols.
-            Collections.sort(active);
-            if(active.isEmpty())throw new IllegalStateException("Empty catalog");
-            universe=List.copyOf(active);catalogAt=now;catalogMarket=start.account.autoMarket;
-        }
-        int offset=Math.floorMod(start.account.scanOffset,universe.size());
-        int count=Math.min(Math.min(3,universe.size()),start.account.auto?3:start.manualRemaining);
-        ArrayList<String> batch=new ArrayList<>();
-        Map<String,Future<PaperSignal.Plan>> pending=new LinkedHashMap<>();
-        phase="تحلیل هم‌زمان "+start.account.autoMarket;
-        for(int i=0;i<count;i++){
-            String symbol=universe.get((offset+i)%universe.size());batch.add(symbol);
-            pending.put(symbol,analysts.submit(()->feed.plan(symbol,start.account.autoMarket,start.account.autoLeverage)));
-        }
-        ArrayList<PaperSignal.Plan> results=new ArrayList<>();
-        int failed=0,opened=0;String lastFailure="";
-        for(String symbol:batch){
-            try{results.add(pending.get(symbol).get());}
-            catch(InterruptedException ex){Thread.currentThread().interrupt();return;}
-            catch(ExecutionException ex){failed++;lastFailure=diagnostic(ex.getCause());}
-        }
-        results.sort(Comparator.comparing((PaperSignal.Plan p)->!p.redWeek).thenComparingDouble(p->-p.rank));
-        for(PaperSignal.Plan plan:results){
-            if(Thread.currentThread().isInterrupted()||store.snapshot().generation!=start.generation)return;
-            String symbol=plan.symbol;
-            try{
-                if(!start.account.auto||!plan.eligible()||start.account.autoConfirm&&!plan.aligned)continue;
-                ServerStore.State current=store.snapshot();
-                if(!current.account.auto||current.generation!=start.generation||current.account.open.size()>=3||
-                   !PaperLedger.autoBlock(current.account,System.currentTimeMillis()).isEmpty())continue;
-                PaperMarket.Price price=feed.quote(symbol,start.account.autoMarket);
-                if(store.transact(s->{
-                    PaperLedger.Account a=s.account;long t=System.currentTimeMillis();
-                    if(s.generation!=start.generation||!a.auto||t>=a.autoUntil||a.open.size()>=3||
-                       !PaperLedger.autoBlock(a,t).isEmpty())return false;
-                    try{PaperLedger.open(a,plan,price,a.autoMargin,a.autoRiskPercent,"AUTO",a.autoManaged,t);a.autoPause="";return true;}
-                    catch(IllegalArgumentException e){a.autoPause=e.getMessage();return false;}
-                }))opened++;
-            }catch(Exception e){failed++;lastFailure=diagnostic(e);}
-        }
-        final String details=failed>0?" | "+lastFailure:"";
-        final int errors=failed,entries=opened,total=universe.size(),next=(offset+count)%total;
-        store.transact(s->{
-            if(s.generation!=start.generation)return null;
-            s.account.scanOffset=next;s.total=total;s.scanned+=count;s.failures+=errors;s.lastScan=System.currentTimeMillis();
-            if(!s.account.auto)s.manualRemaining=Math.max(0,s.manualRemaining-count);
-            for(PaperSignal.Plan p:results){s.opportunities.removeIf(old->old.symbol.equals(p.symbol)&&old.market.equals(p.market));s.opportunities.add(p);}
-            s.opportunities.removeIf(p->!p.fresh(s.lastScan));
-            s.opportunities.sort(Comparator.<PaperSignal.Plan>comparingInt(p->p.eligible()?1:0).reversed().thenComparing(Comparator.comparingInt((PaperSignal.Plan p)->p.rank).reversed()));
-            while(s.opportunities.size()>100)s.opportunities.remove(s.opportunities.size()-1);
-            s.scanStatus=(!s.account.auto&&s.manualRemaining==0?"پایان اسکن دستی • ":"")+"آخرین گروه: بررسی "+count+" | خطا "+errors+" | ورود مجازی "+entries+details;return null;
-        });
     }
     void configure(String market,int lev,double margin,double risk,boolean confirm,boolean managed,int hours,boolean auto){
         if(!List.of(PaperSignal.SPOT,PaperSignal.FUTURES).contains(market)||lev<0||lev>5||!Double.isFinite(margin)||margin<10||margin>1000||
            !Double.isFinite(risk)||risk<0||risk>1||!List.of(0,2,8,24).contains(hours))throw new IllegalArgumentException("تنظیمات نامعتبر");
-        store.transact(s->{
-            if(!auto&&s.manualRemaining>0)throw new IllegalArgumentException("اسکن دستی در حال اجراست");
-            if(s.account.auto)throw new IllegalArgumentException("ابتدا ورود خودکار را متوقف کنید");
-            s.generation++;s.account.autoMarket=market;s.account.autoLeverage=market.equals(PaperSignal.SPOT)?1:lev;
-            s.account.autoMargin=margin;s.account.autoRiskPercent=risk;s.account.autoConfirm=confirm;s.account.autoManaged=managed;
-            s.account.auto=auto;s.account.autoUntil=auto?(hours==0?Long.MAX_VALUE:System.currentTimeMillis()+hours*3600000L):0;
+        store.transact(state->{var s=state.bot(market);
+            if(s.manualRemaining>0)throw new IllegalArgumentException("اسکن دستی در حال اجراست");
+            if(s.auto)throw new IllegalArgumentException("ابتدا ورود خودکار را متوقف کنید");
+            s.generation++;s.autoMarket=market;s.autoLeverage=market.equals(PaperSignal.SPOT)?1:lev;
+            s.autoMargin=margin;s.autoRiskPercent=risk;s.autoConfirm=confirm;s.autoManaged=managed;
+            s.auto=auto;s.autoUntil=auto?(hours==0?Long.MAX_VALUE:System.currentTimeMillis()+hours*3600000L):0;
             s.durationHours=hours;s.lastScan=0;s.scanStarted=System.currentTimeMillis();s.total=0;
-            s.account.autoPause="";s.manualRemaining=auto?0:15;s.scanned=0;s.failures=0;s.opportunities.clear();
+            s.autoPause="";s.manualRemaining=auto?0:15;s.scanned=0;s.failures=0;s.opportunities.clear();
             s.scanStatus=auto?"ورود خودکار فعال شد":"اسکن دستی ۱۵ بازار؛ بدون ورود";return null;
         });
     }
-    void stop(){scanError="";store.transact(s->{s.generation++;s.account.auto=false;s.manualRemaining=0;s.scanStatus="ورود و اسکن متوقف شد؛ پایش پوزیشن‌ها ادامه دارد";return null;});}
+    final class Runner {
+        final String market;
+        Runner(String market){this.market=market;}
+        boolean full(PaperLedger.Account a){
+            return a.open.size()>=5||a.open.stream().filter(p->market.equals(p.market)).count()>=3;
+        }
+        private final AtomicBoolean scanning=new AtomicBoolean();
+        private String catalogMarket="";
+        private List<String> universe=List.of();
+        private long catalogAt;
+        private volatile String scanError="";
+        String scanError(){return scanError;}
+        private volatile String phase="";
+        private volatile long phaseGeneration=-1;
+        String phase(long generation){return generation==phaseGeneration?phase:"";}
+        void scanSafely(){
+            if(!scanning.compareAndSet(false,true))return;
+            try{scan();scanError="";}catch(Exception e){String reason="دریافت بازار یا ذخیره ناموفق: "+diagnostic(e);if(!reason.equals(scanError))System.err.println("Market scan: "+diagnostic(e));scanError=reason;}finally{phase="";scanning.set(false);}
+        }
+        void scan() throws Exception {
+            var start=store.snapshot().bot(market);
+            if(expired(start,System.currentTimeMillis())){
+                store.transact(state->{var s=state.bot(market);if(expired(s,System.currentTimeMillis())){s.auto=false;s.generation++;}return null;});return;
+            }
+            if(!start.auto&&start.manualRemaining<=0)return;
+            long now=System.currentTimeMillis();
+            phaseGeneration=start.generation;phase="دریافت فهرست بازارها";
+            if(!catalogMarket.equals(start.autoMarket)||universe.isEmpty()||now-catalogAt>600000){
+                List<String> active=new ArrayList<>(new LinkedHashSet<>(feed.universe(start.autoMarket)));
+                // Keep stable order so a red-week preference within each batch never starves other symbols.
+                Collections.sort(active);
+                if(active.isEmpty())throw new IllegalStateException("Empty catalog");
+                universe=List.copyOf(active);catalogAt=now;catalogMarket=start.autoMarket;
+            }
+            int offset=Math.floorMod(start.scanOffset,universe.size());
+            int count=Math.min(Math.min(3,universe.size()),start.auto?3:start.manualRemaining);
+            ArrayList<String> batch=new ArrayList<>();
+            Map<String,Future<PaperSignal.Plan>> pending=new LinkedHashMap<>();
+            phase="تحلیل هم‌زمان "+start.autoMarket;
+            for(int i=0;i<count;i++){
+                String symbol=universe.get((offset+i)%universe.size());batch.add(symbol);
+                pending.put(symbol,analysts.submit(()->feed.plan(symbol,start.autoMarket,start.autoLeverage)));
+            }
+            ArrayList<PaperSignal.Plan> results=new ArrayList<>();
+            int failed=0,opened=0;String lastFailure="";
+            for(String symbol:batch){
+                try{results.add(pending.get(symbol).get());}
+                catch(InterruptedException ex){Thread.currentThread().interrupt();return;}
+                catch(ExecutionException ex){failed++;lastFailure=diagnostic(ex.getCause());}
+            }
+            results.sort(Comparator.comparing((PaperSignal.Plan p)->!p.redWeek).thenComparingDouble(p->-p.rank));
+            for(PaperSignal.Plan plan:results){
+                if(Thread.currentThread().isInterrupted()||store.snapshot().bot(market).generation!=start.generation)return;
+                if(!market.equals(plan.market)){failed++;lastFailure="Market mismatch";continue;}
+                String symbol=plan.symbol;
+                try{
+                    if(!start.auto||!plan.eligible()||start.autoConfirm&&!plan.aligned)continue;
+                    ServerStore.State current=store.snapshot();
+                    if(!current.bot(market).auto||current.bot(market).generation!=start.generation||full(current.account)||
+                       !PaperLedger.autoBlock(current.account,System.currentTimeMillis()).isEmpty())continue;
+                    PaperMarket.Price price=feed.quote(symbol,start.autoMarket);
+                    if(store.transact(state->{var s=state.bot(market);
+                        PaperLedger.Account a=state.account;long t=System.currentTimeMillis();
+                        if(s.generation!=start.generation||!s.auto||t>=s.autoUntil||full(a)||
+                           !PaperLedger.autoBlock(a,t).isEmpty())return false;
+                        try{PaperLedger.open(a,plan,price,s.autoMargin,s.autoRiskPercent,"AUTO",s.autoManaged,t);s.autoPause="";return true;}
+                        catch(IllegalArgumentException e){s.autoPause=e.getMessage();return false;}
+                    }))opened++;
+                }catch(Exception e){failed++;lastFailure=diagnostic(e);}
+            }
+            final String details=failed>0?" | "+lastFailure:"";
+            final int errors=failed,entries=opened,total=universe.size(),next=(offset+count)%total;
+            store.transact(state->{var s=state.bot(market);
+                if(s.generation!=start.generation)return null;
+                s.scanOffset=next;s.total=total;s.scanned+=count;s.failures+=errors;s.lastScan=System.currentTimeMillis();
+                if(!s.auto)s.manualRemaining=Math.max(0,s.manualRemaining-count);
+                for(PaperSignal.Plan p:results){s.opportunities.removeIf(old->old.symbol.equals(p.symbol)&&old.market.equals(p.market));s.opportunities.add(p);}
+                s.opportunities.removeIf(p->!p.fresh(s.lastScan));
+                s.opportunities.sort(Comparator.<PaperSignal.Plan>comparingInt(p->p.eligible()?1:0).reversed().thenComparing(Comparator.comparingInt((PaperSignal.Plan p)->p.rank).reversed()));
+                while(s.opportunities.size()>100)s.opportunities.remove(s.opportunities.size()-1);
+                s.scanStatus=(!s.auto&&s.manualRemaining==0?"پایان اسکن دستی • ":"")+"آخرین گروه: بررسی "+count+" | خطا "+errors+" | ورود مجازی "+entries+details;return null;
+            });
+        }
+        void stop(){scanError="";store.transact(state->{var s=state.bot(market);s.generation++;s.auto=false;s.manualRemaining=0;s.scanStatus="ورود و اسکن متوقف شد؛ پایش پوزیشن‌ها ادامه دارد";return null;});}
+    }
     void manage(String id,int percent,double qty)throws Exception{
         if(!List.of(0,25,50,75).contains(percent)||!id.matches("P[0-9]{1,19}"))throw new IllegalArgumentException("درخواست نامعتبر");
         PaperLedger.Position p=PaperLedger.find(store.snapshot().account,id);
