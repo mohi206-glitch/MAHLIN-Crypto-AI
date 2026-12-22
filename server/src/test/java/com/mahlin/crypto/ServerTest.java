@@ -1,0 +1,68 @@
+package com.mahlin.crypto;
+import org.junit.Test;
+import static org.junit.Assert.*;
+import java.nio.file.*;
+import java.util.*;
+import java.net.*;
+import java.net.http.*;
+import com.sun.net.httpserver.HttpServer;
+
+public class ServerTest {
+    @Test public void ledgerPersistsAndRejectsSecondProcess() throws Exception{
+        Path p=Files.createTempDirectory("mahlin-test");
+        try(ServerStore store=new ServerStore(p)){
+            assertEquals(200,store.snapshot().account.cash,0);
+            store.transact(s->{s.account.cash=199;return null;});
+            try{new ServerStore(p);fail("duplicate");}catch(java.io.IOException expected){}
+            try{store.transact(s->{s.account.cash=-1;return null;});fail();}catch(java.io.UncheckedIOException expected){}
+            assertEquals(199,store.snapshot().account.cash,0);
+        }
+        try(ServerStore store=new ServerStore(p)){assertEquals(199,store.snapshot().account.cash,0);}
+    }
+    @Test public void corruptLedgerDoesNotReset() throws Exception{
+        Path p=Files.createTempDirectory("mahlin-bad");Files.writeString(p.resolve("ledger.json"),"{ broken");
+        try{new ServerStore(p);fail();}catch(java.io.IOException expected){}
+        assertEquals("{ broken",Files.readString(p.resolve("ledger.json")));
+    }
+    static ServerEngine.Feed fake(){return new ServerEngine.Feed(){
+        public List<String> universe(){return List.of("BTCUSDT","ETHUSDT","SOLUSDT");}
+        public Indicators.Candle week(String x){return new Indicators.Candle(101,102,99,100,200,System.currentTimeMillis()-1);}
+        public PaperSignal.Plan plan(String x,String m,int l){
+            PaperSignal.Plan p=new PaperSignal.Plan();p.symbol=x;p.market=m;p.side="LONG";p.frame="1h";p.candleTime=System.currentTimeMillis()-1;p.expires=p.candleTime+3600000;p.entry=100;p.low=99;p.high=101;p.stop=98;p.target=105;p.atr=1.25;p.leverage=1;p.reason="synthetic";p.rank=50;return p;
+        }
+        public PaperMarket.Price quote(String s,String m){return new PaperMarket.Price(s,m,100,System.currentTimeMillis());}
+    };}
+    @Test public void scanDoesNotTradeAndStopDisarms() throws Exception{
+        try(ServerStore store=new ServerStore(Files.createTempDirectory("mahlin-engine"));ServerEngine engine=new ServerEngine(store,fake())){
+            engine.configure("SPOT",1,10,0,false,false,8,false);engine.scan();
+            assertEquals(3,store.snapshot().opportunities.size());assertEquals(0,store.snapshot().account.open.size());
+            engine.configure("SPOT",1,10,0,false,false,8,true);engine.scan();
+            assertEquals(3,store.snapshot().account.open.size());
+            engine.stop();assertFalse(store.snapshot().account.auto);engine.scan();
+            assertEquals(3,store.snapshot().account.open.size());
+        }
+    }
+    @Test public void authenticatedHttpAndCsrf() throws Exception{
+        try(ServerStore store=new ServerStore(Files.createTempDirectory("mahlin-http"));ServerEngine engine=new ServerEngine(store,fake())){
+            ServerMain main=new ServerMain(store,engine,"localTestOnly");
+            HttpServer http=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+            main.register(http);http.start();
+            try{
+                URI url=URI.create("http://127.0.0.1:"+http.getAddress().getPort()+"/api/state");
+                HttpClient c=HttpClient.newHttpClient();String auth="Basic "+Base64.getEncoder().encodeToString("mahlin:localTestOnly".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                assertEquals(401,c.send(HttpRequest.newBuilder(url).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
+                assertEquals(200,c.send(HttpRequest.newBuilder(url).header("Authorization",auth).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
+                URI stop=url.resolve("/api/stop");
+                assertEquals(403,c.send(HttpRequest.newBuilder(stop).header("Authorization",auth).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString("{}")).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
+                assertEquals(200,c.send(HttpRequest.newBuilder(stop).header("Authorization",auth).header("Content-Type","application/json").header("X-Mahlin-Action","1").POST(HttpRequest.BodyPublishers.ofString("{}")).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
+            }finally{http.stop(0);}
+        }
+    }
+    @Test public void additionalIndicatorsFlatAndTrending(){
+        List<Indicators.Candle> flat=new ArrayList<>(),up=new ArrayList<>();
+        for(int i=0;i<60;i++){flat.add(new Indicators.Candle(100,100,100,100,10,i+1));double q=100+i;up.add(new Indicators.Candle(q,q+1,q-1,q,10,i+1));}
+        ExtraIndicators.Values f=ExtraIndicators.calculate(Indicators.calculate(flat)),u=ExtraIndicators.calculate(Indicators.calculate(up));
+        assertEquals(0,f.adx,1e-8);assertEquals(100,f.vwap20,1e-8);assertEquals(0,f.obvDelta20,1e-8);
+        assertTrue(Double.isNaN(f.stochRsi));assertEquals(100,u.adx,1e-8);assertEquals(149.5,u.vwap20,1e-8);assertEquals(200,u.obvDelta20,1e-8);
+    }
+}

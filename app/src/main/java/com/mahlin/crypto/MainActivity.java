@@ -363,6 +363,12 @@ public class MainActivity extends Activity {
         metric(a,"باند بالایی BB20",val(r.bollUpper),INK);metric(a,"باند پایینی BB20",val(r.bollLower),INK);
         metric(a,"ATR 14",val(r.atr)+" USDT",INK);metric(a,"نوسان ATR / قیمت",n(100*r.atr/r.close)+"%",INK);
         metric(a,"حجم نسبی ۲۰ کندل",n(r.volumeRatio)+"x",INK);metric(a,"فاصله از سقف ۲۰ کندل",p(r.drawdown),RED);
+        ExtraIndicators.Values extra=ExtraIndicators.calculate(r);
+        metric(a,"ADX 14",val(extra.adx),INK);
+        metric(a,"VWAP 20",val(extra.vwap20),INK);
+        metric(a,"OBV Δ20",val(extra.obvDelta20),INK);
+        metric(a,"Stochastic RSI 14",val(extra.stochRsi),INK);
+        put(a,text("شاخص‌های تکمیلی توصیفی؛ VWAP و تغییر OBV بر پایه ۲۰ کندل بسته، Stoch RSI خام ۱۴ کندلی. شرط ورود خودکار فعلاً بدون تغییر است.",12,MUTED));
         heading("سطوح تاریخی • ۲۰ کندل قبلی");
         LinearLayout z=card(body);metric(z,"حمایت",val(r.support),GREEN);metric(z,"مقاومت",val(r.resistance),RED);
         if(r.breakDown)put(z,text("شکست کف ۲۰ کندل قبلی در آخرین کندل بسته‌شده",14,RED));
@@ -832,9 +838,34 @@ public class MainActivity extends Activity {
         put(c,text(s.count<10?"نمونه هنوز کوچک است؛ نتیجه برای تغییر استراتژی کافی نیست.":"نتایج گذشته را بررسی کن؛ پیش از تغییر قواعد، داده مستقل و آزمون بیشتری لازم است.",12,MUTED));
         note("هر خروج جزئی یک رکورد است، نه یک معامله مستقل؛ حداکثر ۲۰۰ خروج ذخیره می‌شود."+(r.truncated?" تاریخچه قدیمی‌تر ممکن است ناقص باشد.":"")+" این گزارش توصیفی و بدون پیش‌بینی است.");
     }
+    void openServerDashboard(){
+        EditText url=new EditText(this);
+        url.setSingleLine(true);url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        url.setHint("https://pc.tailnet-name.ts.net");
+        url.setText(WatchSettings.prefs(this).getString("onlineDashboard",""));
+        new AlertDialog.Builder(this).setTitle("اتصال به سرور شخصی")
+            .setMessage("پنل وب فقط از طریق HTTPS در شبکه Tailscale. دفتر معاملات سرور مستقل از حساب محلی گوشی است. ابتدا ورود خودکار محلی را متوقف کنید.")
+            .setView(url).setNegativeButton("انصراف",null)
+            .setPositiveButton("اتصال",(d,i)->{
+                try{
+                    java.net.URI uri=new java.net.URI(url.getText().toString().trim());
+                    String host=uri.getHost(),path=uri.getRawPath();
+                    if(!"https".equals(uri.getScheme())||host==null||!host.toLowerCase(Locale.ROOT).endsWith(".ts.net")||
+                        uri.getUserInfo()!=null||uri.getRawQuery()!=null||uri.getRawFragment()!=null||
+                        (uri.getPort()!=-1&&uri.getPort()!=443)||!(path==null||path.isEmpty()||"/".equals(path)))
+                        throw new IllegalArgumentException();
+                    PaperStore.transact(this,a->{if(a.auto||!a.open.isEmpty())throw new IllegalStateException();return null;});
+                    PaperRunner.stop(this);PaperJob.cancelIfIdle(this);
+                    WatchSettings.prefs(this).edit().putString("onlineDashboard",uri.toASCIIString()).apply();
+                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(uri.toASCIIString())));
+                }catch(IllegalStateException ex){demoToast("ابتدا ورود خودکار و پوزیشن‌های محلی را مدیریت کنید");}
+                catch(Exception ex){demoToast("آدرس HTTPS شبکه Tailscale را بررسی کنید");}
+            }).show();
+    }
     void showDemo(){
         demoPriceViews.clear();progressView=null;positionStatus=null;
         heading("حساب دمو • Toobit");
+        put(body,btn("پنل آنلاین سرور شخصی",this::openServerDashboard));
         PaperLedger.Account a;
         try{a=PaperStore.load(this);}catch(Exception e){note("دفتر دمو قابل خواندن نیست؛ جهت جلوگیری از از دست رفتن تاریخچه بازنشانی خودکار انجام نشد.");return;}
         LinearLayout wallet=card(body);

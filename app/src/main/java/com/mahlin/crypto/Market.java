@@ -6,6 +6,7 @@ import java.io.*;
 import java.util.*;
 
 final class Market {
+    static long monotonic(){return System.nanoTime()/1000000L;}
     static final String TOOBIT = "https://api.toobit.com/api/v1/";
     static final String QUOTE = "https://api.toobit.com/quote/v1/";
     static final String TABDEAL = "https://api1.tabdeal.org/r/api/v1/";
@@ -18,7 +19,7 @@ final class Market {
         if(status==429||status==418){
             long seconds=120;
             try{seconds=Math.max(60,Math.min(86400,Long.parseLong(c.getHeaderField("Retry-After"))));}catch(Exception ignored){}
-            PAUSE.merge(c.getURL().getHost(),android.os.SystemClock.elapsedRealtime()+seconds*1000L,Math::max);
+            PAUSE.merge(c.getURL().getHost(),monotonic()+seconds*1000L,Math::max);
         }
         throw new HttpError(status);
     }
@@ -32,7 +33,7 @@ final class Market {
     }
     static HttpURLConnection connection(String raw)throws IOException{
         validateEndpoint(raw);URL url=new URL(raw);
-        if(android.os.SystemClock.elapsedRealtime()<PAUSE.getOrDefault(url.getHost(),0L))throw new HttpError(429);
+        if(monotonic()<PAUSE.getOrDefault(url.getHost(),0L))throw new HttpError(429);
         HttpURLConnection c=(HttpURLConnection)url.openConnection();
         c.setRequestProperty("Cache-Control","no-cache, no-store");
         c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestMethod("GET");
@@ -165,13 +166,13 @@ final class Market {
     }
     private static long syncAt,server;
     static synchronized long now()throws Exception{
-        long t=android.os.SystemClock.elapsedRealtime();
+        long t=monotonic();
         if(server==0||t-syncAt>60000){
             long value=new JSONObject(get(TOOBIT+"time")).getLong("serverTime");
             if(Math.abs(value-System.currentTimeMillis())>60000)throw new IOException("زمان گوشی را بررسی کنید");
-            server=value;syncAt=android.os.SystemClock.elapsedRealtime();
+            server=value;syncAt=monotonic();
         }
-        return server+android.os.SystemClock.elapsedRealtime()-syncAt;
+        return server+monotonic()-syncAt;
     }
     static List<Indicators.Candle> closed(String symbol,String frame,int limit)throws Exception{
         if(!Arrays.asList(FRAMES).contains(frame))throw new IOException("Invalid interval");

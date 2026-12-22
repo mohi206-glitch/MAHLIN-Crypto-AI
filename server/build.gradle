@@ -1,0 +1,24 @@
+plugins { id 'java'; id 'application' }
+repositories { mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+dependencies {
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'org.json:json:20240303'
+    testImplementation 'junit:junit:4.13.2'
+}
+sourceSets.main.java {
+    srcDir '../app/src/main/java'
+    include 'com/mahlin/crypto/Server*.java'
+    include 'com/mahlin/crypto/Market.java'
+    include 'com/mahlin/crypto/ToobitParser.java'
+    include 'com/mahlin/crypto/SpotScan.java'
+    include 'com/mahlin/crypto/PaperMarket.java'
+    include 'com/mahlin/crypto/PaperLedger.java'
+    include 'com/mahlin/crypto/PaperSignal.java'
+    include 'com/mahlin/crypto/Indicators.java'
+    include 'com/mahlin/crypto/ExtraIndicators.java'
+    include 'com/mahlin/crypto/CandlePatterns.java'
+}
+application { mainClass = 'com.mahlin.crypto.ServerMain' }
+tasks.named('jar') { manifest { attributes 'Main-Class': application.mainClass.get() } }

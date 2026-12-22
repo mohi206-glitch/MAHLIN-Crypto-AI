@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAHLIN | پنل معاملاتی دمو</title>
+<style>
+:root{color-scheme:dark;--bg:#0d171b;--panel:#17262c;--line:#30424a;--text:#eaf4f4;--muted:#a1b5bb;--mint:#53d8bc;--amber:#f2c16b;--red:#ff8793}
+*{box-sizing:border-box}body{margin:0;font:15px/1.7 Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:1280px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}
+.brand{display:flex;align-items:center;gap:12px}.logo{display:grid;place-items:center;width:45px;height:45px;font:bold 28px Arial;background:#214540;border:1px solid #49776d;border-radius:12px;color:var(--mint)}h1,h2,p{margin:0}h1{font:700 24px Arial;letter-spacing:1.5px}h2{font-size:17px;margin-bottom:14px}
+.muted{color:var(--muted);font-size:13px}.warning{color:var(--amber)}.good{color:var(--mint)}.bad{color:var(--red)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.metric{font:700 25px Arial;direction:ltr;text-align:right;margin-top:9px}.layout{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:14px;align-items:start}.stack{display:grid;gap:14px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}label{display:block;color:var(--muted);font-size:13px}input,select,button{font:inherit}input:not([type=checkbox]),select{width:100%;background:#0f1d22;color:var(--text);border:1px solid var(--line);padding:9px;border-radius:8px;margin-top:4px}button{border:1px solid var(--line);background:#20363a;color:var(--text);border-radius:8px;padding:9px 14px;cursor:pointer}button.primary{background:var(--mint);border-color:var(--mint);color:#102521;font-weight:bold}button.stop{color:var(--red)}button:disabled{opacity:.45;cursor:not-allowed}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.checks{display:grid;gap:7px;margin-top:12px}.status{padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:14px;min-height:48px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}th,td{text-align:right;border-bottom:1px solid var(--line);padding:10px 8px}th{color:var(--muted);font-weight:normal}td.ltr,.ltr{direction:ltr;unicode-bidi:isolate}td:last-child{white-space:normal;min-width:85px}.empty{color:var(--muted);padding:16px}.chart-box{direction:ltr;position:relative;overflow:hidden;margin-top:12px;background:#101c20;border:1px solid var(--line);border-radius:8px}canvas{display:block;width:100%;height:300px}.indicators{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}.indicators>div{background:#101c20;border-radius:8px;padding:10px}.indicators strong{display:block;direction:ltr;text-align:right;font:600 15px Arial;margin-top:4px}.chartform{display:flex;align-items:end;gap:8px}.chartform label{flex:1}.chartform button{flex:none}.badge{border:1px solid #36564d;color:var(--mint);background:#112b28;border-radius:99px;padding:6px 12px;font-size:12px}footer{margin:18px 0;color:var(--muted);font-size:12px}.notice{margin:0 0 14px;color:var(--amber);font-size:13px}
+@media(max-width:850px){main{padding:14px}.layout{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.indicators{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:20px}.metric{font-size:21px}canvas{height:245px}.chartform{flex-wrap:wrap}.chartform label{min-width:100px}}
+</style>
+</head>
+<body><main>
+<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 2.8 • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
+<div class="notice">فقط معاملات مجازی؛ حساب این سرور مستقل از دفتر معاملات محلی گوشی است. هدف مدل تضمین سود نیست.</div>
+<div class="grid">
+  <div class="panel"><div class="muted">موجودی آزاد (USDT)</div><div class="metric" id="cash">—</div></div>
+  <div class="panel"><div class="muted">ارزش تخمینی (USDT)</div><div class="metric" id="equity">—</div></div>
+  <div class="panel"><div class="muted">سود/زیان بسته‌شده</div><div class="metric" id="realized">—</div></div>
+  <div class="panel"><div class="muted">ریسک باز تخمینی</div><div class="metric" id="riskOpen">—</div></div>
+</div>
+<div class="layout"><aside class="stack">
+  <section class="panel"><h2>ربات معاملات دمو</h2><div class="status" id="robotStatus">در انتظار دریافت وضعیت</div>
+  <div class="fields">
+    <label>بازار<select id="market"><option>SPOT</option><option>FUTURES</option></select></label>
+    <label>اهرم<select id="leverage"><option value="1">1×</option><option value="0">خودکار</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="5">5×</option></select></label>
+    <label>سقف مارجین<input id="margin" type="number" min="10" max="1000" step=".01" value="10"></label>
+    <label>ریسک هر ورود<select id="risk"><option value=".5">۰٫۵٪</option><option value=".25">۰٫۲۵٪</option><option value="1">۱٪</option><option value="0">مارجین ثابت</option></select></label>
+    <label>مدت فعالیت<select id="hours"><option value="8">۸ ساعت</option><option value="2">۲ ساعت</option><option value="24">۲۴ ساعت</option><option value="0">تا توقف</option></select></label>
+  </div>
+  <div class="checks"><label><input type="checkbox" id="confirm"> تأیید روند ۴ساعته</label><label><input type="checkbox" id="managed"> خروج پله‌ای و تریلینگ</label></div>
+  <div class="actions"><button class="primary" id="start">شروع خودکار</button><button id="scan">اسکن بدون ورود</button><button class="stop" id="stop">توقف</button></div>
+  <p class="muted" style="margin-top:10px">توقف، ورود جدید را قطع می‌کند؛ پایش پوزیشن‌های باز ادامه دارد.</p>
+  <p role="status" class="warning" id="actionMessage"></p></section>
+  <section class="panel"><h2>پایش بازار</h2><div id="scanInfo" class="muted">—</div><div id="quoteInfo" class="muted">—</div><p id="riskBlock" class="warning"></p></section>
+</aside><div class="stack">
+  <section class="panel"><h2>تحلیل تکنیکال اسپات</h2><div class="chartform">
+    <label>نماد <input id="symbol" value="BTCUSDT" maxlength="28" dir="ltr"></label>
+    <label>بازه <select id="frame"><option>1h</option><option>15m</option><option>4h</option><option>1d</option><option>1w</option></select></label><button id="analyze" class="primary">تحلیل</button>
+  </div><div class="muted" id="chartStatus">کندل‌های بسته‌شده، از داده عمومی Toobit</div>
+  <div class="chart-box"><canvas id="chart" aria-label="نمودار کندل قیمت، میانگین متحرک، باند بولینگر و حجم"></canvas></div>
+  <div class="muted" style="direction:ltr;text-align:left"><span class="good">EMA20</span> &nbsp; <span class="warning">EMA50</span> &nbsp; <span style="color:#9aa9ff">Bollinger 20</span> &nbsp; | Volume</div>
+  <div class="indicators" id="indicators"></div><p class="muted" style="margin-top:12px">ADX قدرت روند است، نه جهت. VWAP و OBV بر پایه ۲۰ کندل بسته؛ Stoch RSI خام ۱۴ کندلی. این چهار شاخص جدید هنوز شرط ورود ربات نیستند.</p>
+  </section>
+  <section class="panel"><h2>فرصت‌های اسکن‌شده</h2><div class="tablewrap"><table><thead><tr><th>نماد</th><th>هفته</th><th>سناریو</th><th>امتیاز</th><th>دلیل</th></tr></thead><tbody id="opportunities"></tbody></table></div></section>
+  <section class="panel"><h2>پوزیشن‌های باز</h2><div class="tablewrap"><table><thead><tr><th>نماد</th><th>جهت</th><th>قیمت ورود</th><th>آخرین قیمت</th><th>حد ضرر</th><th>هدف</th><th>خالص</th><th>عملیات</th></tr></thead><tbody id="positions"></tbody></table></div></section>
+  <section class="panel"><h2>تاریخچه خروج‌ها</h2><div class="tablewrap"><table><thead><tr><th>نماد</th><th>بازار</th><th>زمان</th><th>دلیل</th><th>خالص</th></tr></thead><tbody id="history"></tbody></table></div></section>
+</div></div><footer>داده بازار ممکن است با تأخیر یا قطعی همراه باشد؛ سفارش‌ها و حد ضرر فقط در مدل و هنگام نمونه‌برداری اجرا می‌شوند. هیچ کلید API صرافی یا سفارش واقعی استفاده نمی‌شود.</footer></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), fmt=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:8}):'—', date=t=>t?new Date(t).toLocaleString('fa-IR'):'—';
+let last=null, busy=false, chartData=null, populated=false;
+function value(id,val,sign=false){const e=$(id);e.textContent=fmt(val);if(sign)e.className='metric '+(val>=0?'good':'bad')}
+function row(parent,values){let tr=document.createElement('tr');for(let val of values){let td=document.createElement('td');if(val instanceof Node)td.append(val);else td.textContent=String(val??'—');tr.append(td)}parent.append(tr)}
+function empty(parent,n,msg){const tr=document.createElement('tr'), td=document.createElement('td');td.colSpan=n;td.className='empty';td.textContent=msg;tr.append(td);parent.append(tr)}
+async function api(path,opts={}){let res=await fetch(path,{cache:'no-store',...opts});if(res.status===401)throw Error('ورود به پنل لازم است');let body=await res.json();if(!res.ok)throw Error(body.error||'خطا');return body}
+function syncControls(a){
+ if(populated)return;populated=true;
+ $('market').value=a.autoMarket;$('leverage').value=String(a.autoLeverage);$('margin').value=a.autoMargin;$('risk').value=String(a.autoRiskPercent);$('confirm').checked=a.autoConfirm;$('managed').checked=a.autoManaged
+}
+function render(m){
+ last=m;const s=m.state,a=s.account;syncControls(a);value('cash',a.cash);value('equity',m.equity);value('realized',m.realized,true);value('riskOpen',m.openRisk);
+ $('connection').textContent='متصل • '+new Date(m.now).toLocaleTimeString('fa-IR');$('connection').className='badge';
+ $('robotStatus').textContent=(a.auto&&m.now<a.autoUntil?'ورود خودکار روشن • '+a.autoMarket:s.manualRemaining?'اسکن دستی در حال اجرا':'ورود خودکار خاموش')+(a.auto&&a.autoUntil<9e15?' | تا '+date(a.autoUntil):'');
+ $('scanInfo').textContent='بازارهای بررسی‌شده: '+s.scanned+' | تعداد بازارهای فعال: '+s.total+' | خطا: '+s.failures+' | '+s.scanStatus+' | '+date(s.lastScan)+' '+m.scanError;
+ $('quoteInfo').textContent=s.quoteStatus+' • '+date(s.lastQuote)+' '+m.quoteError;
+ $('riskBlock').textContent=m.riskBlock||a.autoPause||'';
+ $('start').disabled=busy||a.auto;$('scan').disabled=busy||a.auto;$('stop').disabled=busy;
+ for(const id of ['market','leverage','margin','risk','hours','confirm','managed'])$(id).disabled=a.auto||busy;
+ let o=$('opportunities');o.replaceChildren();for(const p of s.opportunities.slice(0,30)){
+  const b=document.createElement('button');b.textContent=p.symbol;b.onclick=()=>{$('symbol').value=p.symbol;analyze()};
+  row(o,[b,p.redWeek?'قرمز':'غیرقرمز',p.side,p.rank,p.confirmation+' | '+p.reason])
+ }if(!o.children.length)empty(o,5,'اسکن را شروع کنید.');
+ let pos=$('positions');pos.replaceChildren();for(const p of a.open){
+  const net=m.positions.find(x=>x.id===p.id), btn=document.createElement('button');btn.textContent='بستن دمو';btn.disabled=busy;btn.onclick=()=>{if(confirm('خروج مجازی '+p.symbol+'؟'))action('/api/close',{id:p.id})};
+  row(pos,[p.symbol+' / '+p.market,p.side+' '+p.leverage+'×',fmt(p.entry),fmt(p.lastPrice)+(net?.stale?' (کهنه)':''),fmt(p.stop),fmt(p.target),fmt(net?.net),btn])
+ }if(!pos.children.length)empty(pos,8,'پوزیشن بازی وجود ندارد.');
+ let hist=$('history');hist.replaceChildren();for(const p of a.history)row(hist,[p.symbol,p.market,date(p.closed),p.reason,fmt(p.pnl)]);if(!hist.children.length)empty(hist,5,'هنوز خروجی ثبت نشده است.')
+}
+async function refresh(){try{render(await api('/api/state'))}catch(e){$('connection').textContent='اتصال ناموفق';$('connection').className='badge bad';$('start').disabled=true;$('scan').disabled=true;}}
+function config(){return {market:$('market').value,leverage:Number($('leverage').value),margin:Number($('margin').value),risk:Number($('risk').value),hours:Number($('hours').value),confirm:$('confirm').checked,managed:$('managed').checked}}
+async function action(path,payload){if(busy)return;busy=true;$('actionMessage').textContent='در حال ارسال…';if(last)render(last);
+ try{await api(path,{method:'POST',headers:{'Content-Type':'application/json','X-Mahlin-Action':'1'},body:JSON.stringify(payload)});$('actionMessage').textContent='درخواست ثبت شد';}
+ catch(e){$('actionMessage').textContent=e.message}finally{busy=false;refresh()}}
+$('start').onclick=()=>{if(confirm('ورود خودکار فقط با پول مجازی فعال شود؟'))action('/api/start',config())};
+$('scan').onclick=()=>action('/api/scan',config());$('stop').onclick=()=>action('/api/stop',{});
+function draw(){
+ if(!chartData)return;const c=$('chart'),r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=Math.round(r.width*d);c.height=Math.round(r.height*d);const ctx=c.getContext('2d');ctx.scale(d,d);
+ const b=chartData.bars,W=r.width,H=r.height,L=8,R=68,T=10,B=H-72, step=(W-L-R)/b.length;
+ if(step<=0)return;
+ const lo=Math.min(...b.map(k=>Math.min(k.l,k.lower??k.l))),hi=Math.max(...b.map(k=>Math.max(k.h,k.upper??k.h))),span=hi-lo||hi*.01||1;
+ const y=v=>T+(hi-v)/span*(B-T),x=i=>L+(i+.5)*step;
+ ctx.font='10px Arial';ctx.textAlign='left';ctx.textBaseline='middle';
+ for(let i=0;i<5;i++){let v=hi-span*i/4,yy=y(v);ctx.strokeStyle='#2a3b42';ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(W-R,yy);ctx.stroke();ctx.fillStyle='#b6c7cc';ctx.fillText(Number(v.toPrecision(5)).toString(),W-R+4,yy)}
+ const maxVol=Math.max(1,...b.map(k=>k.v));
+ b.forEach((k,i)=>{ctx.strokeStyle=ctx.fillStyle=k.c>=k.o?'#53d8bc':'#ff8793';ctx.beginPath();ctx.moveTo(x(i),y(k.h));ctx.lineTo(x(i),y(k.l));ctx.stroke();ctx.fillRect(x(i)-step*.3,Math.min(y(k.o),y(k.c)),Math.max(1,step*.6),Math.max(1,Math.abs(y(k.o)-y(k.c))));ctx.globalAlpha=.6;ctx.fillRect(x(i)-step*.3,H-20-40*k.v/maxVol,Math.max(1,step*.6),40*k.v/maxVol);ctx.globalAlpha=1});
+ for(let [key,color] of [['e20','#53d8bc'],['e50','#f2c16b'],['upper','#9aa9ff'],['lower','#9aa9ff']]){
+  ctx.strokeStyle=color;ctx.lineWidth=1.2;ctx.beginPath();let fresh=true;b.forEach((k,i)=>{if(k[key]==null){fresh=true;return}if(fresh){ctx.moveTo(x(i),y(k[key]));fresh=false}else ctx.lineTo(x(i),y(k[key]))});ctx.stroke()
+ }
+ ctx.fillStyle='#a1b5bb';ctx.textAlign='center';for(let i of [0,Math.floor(b.length/2),b.length-1])ctx.fillText(new Date(b[i].t).toLocaleDateString('en-GB',{month:'short',day:'numeric'}),Math.max(23,Math.min(W-R-23,x(i))),H-8)
+}
+async function analyze(){
+ if($('analyze').disabled)return;$('analyze').disabled=true;$('chartStatus').textContent='در حال دریافت کندل‌های بسته‌شده…';chartData=null;$('indicators').replaceChildren();const ctx=$('chart').getContext('2d');ctx.clearRect(0,0,$('chart').width,$('chart').height);
+ try{chartData=await api('/api/analysis?symbol='+encodeURIComponent($('symbol').value.trim())+'&frame='+encodeURIComponent($('frame').value));
+ $('chartStatus').textContent=chartData.symbol+' • '+chartData.frame+' • آخرین کندل '+date(chartData.time);
+ const metrics=[['قیمت بسته','close'],['EMA 20','ema20'],['EMA 50','ema50'],['RSI 14','rsi'],['MACD','macd'],['Signal 9','signal'],['Bollinger upper','upper'],['Bollinger lower','lower'],['ATR 14','atr'],['ADX 14','adx'],['VWAP 20','vwap20'],['OBV Δ20','obvDelta20'],['Stoch RSI 14','stochRsi'],['حجم نسبی','volumeRatio'],['حمایت','support'],['مقاومت','resistance']];
+ for(const [label,key] of metrics){let div=document.createElement('div'),sp=document.createElement('span'),strong=document.createElement('strong');sp.className='muted';sp.textContent=label;strong.textContent=fmt(chartData[key]);div.append(sp,strong);$('indicators').append(div)}draw()
+ }catch(e){$('chartStatus').textContent='داده معتبر در دسترس نیست: '+e.message}finally{$('analyze').disabled=false}
+}
+$('analyze').onclick=analyze;window.addEventListener('resize',draw);refresh();setInterval(refresh,5000);
+</script></body></html>
