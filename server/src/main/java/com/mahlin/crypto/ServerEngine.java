@@ -19,13 +19,15 @@ final class ServerEngine implements AutoCloseable {
     }
     final ServerStore store;
     final Feed feed;
-    private final ScheduledExecutorService workers=Executors.newScheduledThreadPool(2);
+    private final ScheduledExecutorService workers=Executors.newScheduledThreadPool(3);
     private final AtomicBoolean marking=new AtomicBoolean(), scanning=new AtomicBoolean();
     private List<String> universe=List.of();
     private long catalogAt;
     private volatile String scanError="",quoteError="";
-    ServerEngine(ServerStore s,Feed f){store=s;feed=f;}
+    ServerEngine(ServerStore s,Feed f){store=s;feed=f;desk=new ServerDesk(this);}
+    final ServerDesk desk;
     void launch(){
+        workers.scheduleWithFixedDelay(desk::poll,0,30,TimeUnit.SECONDS);
         workers.scheduleWithFixedDelay(this::markSafely,0,15,TimeUnit.SECONDS);
         workers.scheduleWithFixedDelay(this::scanSafely,0,3,TimeUnit.SECONDS);
     }
@@ -149,3 +151,4 @@ final class ServerEngine implements AutoCloseable {
     }
     @Override public void close(){workers.shutdownNow();}
 }
+

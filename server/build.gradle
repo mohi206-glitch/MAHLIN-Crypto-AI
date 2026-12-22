@@ -16,9 +16,12 @@ sourceSets.main.java {
     include 'com/mahlin/crypto/PaperMarket.java'
     include 'com/mahlin/crypto/PaperLedger.java'
     include 'com/mahlin/crypto/PaperSignal.java'
+    include 'com/mahlin/crypto/PaperReport.java'
+    include 'com/mahlin/crypto/PaperBacktest.java'
     include 'com/mahlin/crypto/Indicators.java'
     include 'com/mahlin/crypto/ExtraIndicators.java'
     include 'com/mahlin/crypto/CandlePatterns.java'
 }
 application { mainClass = 'com.mahlin.crypto.ServerMain' }
 tasks.named('jar') { manifest { attributes 'Main-Class': application.mainClass.get() } }
+

@@ -8,6 +8,22 @@ import java.net.http.*;
 import com.sun.net.httpserver.HttpServer;
 
 public class ServerTest {
+    @Test public void manualAndSettings() throws Exception {
+        Path dir=Files.createTempDirectory("desk");
+        try(ServerStore store=new ServerStore(dir);ServerEngine engine=new ServerEngine(store,fake())){
+            var input=new com.google.gson.JsonObject();
+            input.addProperty("symbol","BTCUSDT");input.addProperty("market","SPOT");input.addProperty("leverage",1);
+            input.addProperty("add",false);engine.desk.settings(input);
+            assertFalse(store.snapshot().watch.contains("BTCUSDT"));
+            input.addProperty("add",true);engine.desk.settings(input);
+            input.addProperty("signal","stale");input.addProperty("expectedLev",1);
+            try{engine.desk.manual(input,true);fail();}catch(IllegalArgumentException ok){}
+            assertTrue(store.snapshot().account.open.isEmpty());
+            assertFalse(store.snapshot().account.auto);
+            assertEquals(0,PaperReport.analyze(store.snapshot().account,System.currentTimeMillis()).all.count);
+        }
+        try(ServerStore store=new ServerStore(dir)){assertTrue(store.snapshot().watch.contains("BTCUSDT"));}
+    }
     @Test public void networkDiagnosticsDoNotLeakDetails(){
         assertEquals("HTTP 403",ServerEngine.diagnostic(new java.io.IOException("private",new Market.HttpError(403))));
         assertEquals("DNS lookup failed",ServerEngine.diagnostic(new java.net.UnknownHostException("sensitive")));
@@ -72,3 +88,4 @@ public class ServerTest {
         assertTrue(Double.isNaN(f.stochRsi));assertEquals(100,u.adx,1e-8);assertEquals(149.5,u.vwap20,1e-8);assertEquals(200,u.obvDelta20,1e-8);
     }
 }
+

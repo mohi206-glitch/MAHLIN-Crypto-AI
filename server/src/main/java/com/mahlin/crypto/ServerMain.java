@@ -67,7 +67,7 @@ public final class ServerMain {
                     }}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
                 },"SCM-stop-watcher");watcher.setDaemon(true);watcher.start();
             }
-            System.out.println("MAHLIN 2.8.1 | paper only | http://127.0.0.1:8787");
+            System.out.println("MAHLIN 2.9.0 | paper only | http://127.0.0.1:8787");
             System.out.println("Username: mahlin");
             System.out.println("Password file: "+dir.resolve("dashboard-password.txt"));
         }catch(Exception ex){if(http!=null)http.stop(0);engine.close();httpWorkers.shutdownNow();store.close();throw ex;}
@@ -86,6 +86,9 @@ public final class ServerMain {
             String path=x.getRequestURI().getPath(),method=x.getRequestMethod();
             if("GET".equals(method)){
                 if("/".equals(path)){send(x,200,"text/html; charset=utf-8",page);return;}
+                if("/api/markets".equals(path)){json(x,200,engine.desk.markets());return;}
+                if("/api/tabdeal".equals(path)){String raw=x.getRequestURI().getRawQuery();
+                    json(x,200,engine.desk.tabdeal(raw==null?null:URLDecoder.decode(raw,StandardCharsets.UTF_8)));return;}
                 if("/api/state".equals(path)){json(x,200,status());return;}
                 if("/api/analysis".equals(path)){json(x,200,analysis(x.getRequestURI().getRawQuery()));return;}
             }
@@ -98,6 +101,9 @@ public final class ServerMain {
                 byte[] body=x.getRequestBody().readNBytes(8193);
                 if(body.length>8192){json(x,413,Map.of("error","Request too large"));return;}
                 JsonObject p=JsonParser.parseString(new String(body,StandardCharsets.UTF_8)).getAsJsonObject();
+                if("/api/settings".equals(path)){engine.desk.settings(p);json(x,200,Map.of("ok",true));return;}
+                if("/api/preview".equals(path)||"/api/open".equals(path)){
+                    json(x,200,engine.desk.manual(p,"/api/open".equals(path)));return;}
                 if("/api/start".equals(path)||"/api/scan".equals(path)){
                     engine.configure(p.get("market").getAsString(),p.get("leverage").getAsBigDecimal().intValueExact(),
                         p.get("margin").getAsDouble(),p.get("risk").getAsDouble(),p.get("confirm").getAsBoolean(),p.get("managed").getAsBoolean(),
@@ -117,24 +123,28 @@ public final class ServerMain {
     }
     Map<String,Object> status(){
         ServerStore.State s=store.snapshot();PaperLedger.Account a=s.account;long now=System.currentTimeMillis();
-        Map<String,Object> m=new LinkedHashMap<>();m.put("version","2.8.1");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
+        Map<String,Object> m=new LinkedHashMap<>();m.put("version","2.9.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
         m.put("equity",a.equity());m.put("realized",a.realized());m.put("openRisk",a.openRisk());m.put("riskBlock",PaperLedger.autoBlock(a,now));
         m.put("scanError",engine.scanError());m.put("quoteError",engine.quoteError());
         List<Map<String,Object>> positions=new ArrayList<>();
         for(PaperLedger.Position p:a.open)positions.add(Map.of("id",p.id,"net",p.netAt(p.lastPrice),"stale",now-p.lastTime>120000||p.lastTime>now+60000));
-        m.put("positions",positions);return m;
+        m.put("report",PaperReport.analyze(a,now));m.put("positions",positions);return m;
     }
     private Map<String,Object> analysis(String raw) throws Exception {
         Map<String,String> q=new HashMap<>();
         if(raw!=null)for(String item:raw.split("&")){String[] pair=item.split("=",2);if(pair.length==2)q.put(pair[0],URLDecoder.decode(pair[1],StandardCharsets.UTF_8));}
         String symbol=PaperMarket.symbol(q.getOrDefault("symbol","BTCUSDT")),frame=q.getOrDefault("frame","1h");
         if(!List.of(Market.FRAMES).contains(frame))throw new IllegalArgumentException("بازه نامعتبر");
-        if(!Market.activeCatalog().containsKey(symbol))throw new IllegalArgumentException("بازار اسپات فعال نیست");
-        String key=symbol+":"+frame;long now=System.currentTimeMillis();
+        String market=ServerDesk.market(q.getOrDefault("market","SPOT"));
+        String key=market+":"+symbol+":"+frame;long now=System.currentTimeMillis();
         synchronized(cache){Cached old=cache.get(key);if(old!=null&&now-old.at<30000)return old.data;}
         if(!analysisBusy.compareAndSet(false,true))throw new IllegalStateException("تحلیل دیگری در حال اجرا است");
         try{
-            Map<String,Object> result=ServerAnalysis.values(Market.technical(symbol,frame));
+            Indicators.Result data=PaperMarket.technical(symbol,market,frame);
+            Map<String,Object> result=ServerAnalysis.values(data);
+            result.put("market",market);result.put("risk",data.risk);result.put("reasons",data.reasons);
+            result.put("plan",PaperSignal.evaluate(symbol,market,frame,data));
+            if(data.candles.length>=56)result.put("backtest",PaperBacktest.simulate(data.candles,symbol,market,frame,true));
             result.put("symbol",symbol);result.put("frame",frame);
             synchronized(cache){if(cache.size()>=32)cache.clear();cache.put(key,new Cached(System.currentTimeMillis(),result));}
             return result;
@@ -146,3 +156,4 @@ public final class ServerMain {
         try(OutputStream out=x.getResponseBody()){out.write(body);}
     }
 }
+

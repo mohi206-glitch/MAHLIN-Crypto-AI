@@ -18,6 +18,12 @@ final class ServerStore implements AutoCloseable {
         int total, scanned, failures;
         ArrayList<PaperSignal.Plan> opportunities = new ArrayList<>();
         int manualRemaining;
+        LinkedHashSet<String> watch=new LinkedHashSet<>();
+        {for(String base:Market.WATCH)watch.add(base+"USDT");}
+        boolean alertsOn;
+        int drop=5;
+        Map<String,Long> alertTimes=new HashMap<>();
+        ArrayList<ServerDesk.Notice> alerts=new ArrayList<>();
         State(){account.riskRulesVersion=2;}
     }
     private final Path file;
@@ -69,3 +75,4 @@ final class ServerStore implements AutoCloseable {
     }
     @Override public void close() throws IOException {try{lock.release();}finally{channel.close();}}
 }
+
