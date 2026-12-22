@@ -18,6 +18,8 @@ final class ServerStore implements AutoCloseable {
         int total, scanned, failures;
         ArrayList<PaperSignal.Plan> opportunities = new ArrayList<>();
         int manualRemaining;
+        int durationHours=-1;
+        long scanStarted;
         LinkedHashSet<String> watch=new LinkedHashSet<>();
         {for(String base:Market.WATCH)watch.add(base+"USDT");}
         boolean alertsOn;

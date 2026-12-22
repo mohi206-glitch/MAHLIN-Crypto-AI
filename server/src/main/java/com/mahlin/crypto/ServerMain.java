@@ -67,7 +67,7 @@ public final class ServerMain {
                     }}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
                 },"SCM-stop-watcher");watcher.setDaemon(true);watcher.start();
             }
-            System.out.println("MAHLIN 2.9.0 | paper only | http://127.0.0.1:8787");
+            System.out.println("MAHLIN 2.9.1 | paper only | http://127.0.0.1:8787");
             System.out.println("Username: mahlin");
             System.out.println("Password file: "+dir.resolve("dashboard-password.txt"));
         }catch(Exception ex){if(http!=null)http.stop(0);engine.close();httpWorkers.shutdownNow();store.close();throw ex;}
@@ -123,9 +123,9 @@ public final class ServerMain {
     }
     Map<String,Object> status(){
         ServerStore.State s=store.snapshot();PaperLedger.Account a=s.account;long now=System.currentTimeMillis();
-        Map<String,Object> m=new LinkedHashMap<>();m.put("version","2.9.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
+        Map<String,Object> m=new LinkedHashMap<>();m.put("version","2.9.1");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
         m.put("equity",a.equity());m.put("realized",a.realized());m.put("openRisk",a.openRisk());m.put("riskBlock",PaperLedger.autoBlock(a,now));
-        m.put("scanError",engine.scanError());m.put("quoteError",engine.quoteError());
+        m.put("phase",engine.phase(s.generation));m.put("scanError",engine.scanError());m.put("quoteError",engine.quoteError());
         List<Map<String,Object>> positions=new ArrayList<>();
         for(PaperLedger.Position p:a.open)positions.add(Map.of("id",p.id,"net",p.netAt(p.lastPrice),"stale",now-p.lastTime>120000||p.lastTime>now+60000));
         m.put("report",PaperReport.analyze(a,now));m.put("positions",positions);return m;

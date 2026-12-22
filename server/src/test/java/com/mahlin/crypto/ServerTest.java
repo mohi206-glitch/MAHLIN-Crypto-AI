@@ -8,6 +8,17 @@ import java.net.http.*;
 import com.sun.net.httpserver.HttpServer;
 
 public class ServerTest {
+    @Test public void repeatedScanPreservesProgress() throws Exception{
+        try(ServerStore store=new ServerStore(Files.createTempDirectory("scan"));ServerEngine engine=new ServerEngine(store,fake())){
+            engine.configure("SPOT",1,10,.5,false,false,2,false);engine.scan();
+            try{engine.configure("SPOT",1,10,.5,false,false,2,false);fail();}catch(IllegalArgumentException ok){}
+            assertEquals(3,store.snapshot().scanned);
+            for(int i=0;i<4;i++)engine.scan();
+            assertEquals(15,store.snapshot().scanned);assertEquals(0,store.snapshot().manualRemaining);
+            assertTrue(store.snapshot().account.open.isEmpty());
+            assertEquals(2,store.snapshot().durationHours);
+        }
+    }
     @Test public void manualAndSettings() throws Exception {
         Path dir=Files.createTempDirectory("desk");
         try(ServerStore store=new ServerStore(dir);ServerEngine engine=new ServerEngine(store,fake())){
