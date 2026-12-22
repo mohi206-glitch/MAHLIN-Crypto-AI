@@ -30,7 +30,7 @@ td{font-variant-numeric:tabular-nums}td button{padding:5px 10px}.tablewrap{max-h
 </style>
 </head>
 <body><main>
-<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 2.9.1 • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
+<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 3.0.0 • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
 <div class="notice">فقط معاملات مجازی؛ حساب این سرور مستقل از دفتر معاملات محلی گوشی است. هدف مدل تضمین سود نیست.</div>
 <div class="grid">
   <div class="panel"><div class="muted">موجودی آزاد (USDT)</div><div class="metric" id="cash">—</div></div>
@@ -47,7 +47,9 @@ td{font-variant-numeric:tabular-nums}td button{padding:5px 10px}.tablewrap{max-h
 <div class="tablewrap"><table><thead><tr><th>منتخب</th><th>نماد</th><th>قیمت USDT</th><th>تغییر ۲۴ ساعت</th><th>حجم USDT</th><th>آخرین داده</th></tr></thead><tbody id="quotes"></tbody></table></div></section>
 <section class="panel" id="tabdeal" hidden><h2>بازار تبدیل</h2><div class="line"><label>جست‌وجو<input id="tabQuery" dir="ltr"></label><label>بازار<select id="tabList" dir="ltr"></select></label><button id="tabPrice">آخرین معامله</button></div><p id="tabResult" class="status"></p></section>
 <section class="panel" id="notifications" hidden><h2>هشدار افت قیمت منتخب‌ها</h2><div class="line"><label><input id="notify" type="checkbox"> پایش روی سرور</label><label>افت ۲۴ ساعته<select id="drop"><option value="3">۳٪</option><option value="5">۵٪</option><option value="8">۸٪</option><option value="10">۱۰٪</option></select></label><button id="save" class="primary">ذخیره</button></div><p class="muted">برای هر نماد حداکثر یک هشدار در چهار ساعت ثبت می‌شود. هشدارها داخل پنل‌اند و به گوشی ارسال نمی‌شوند.</p><p id="alerts"></p></section>
-<section id="report" class="panel" hidden><h2>عملکرد ۹۰ روز اخیر</h2><p class="muted">بر اساس حداکثر ۲۰۰ خروج اخیر، هر خروج جزئی یک رکورد است. مبالغ به USDT هستند.</p><div class="tablewrap"><table><thead><tr><th>گروه</th><th>خروج</th><th>سودده</th><th>زیان‌ده</th><th>درصد برد</th><th>کارمزد</th><th>خالص</th></tr></thead><tbody id="stats"></tbody></table></div><button id="csv">دانلود تاریخچه CSV</button></section>
+<section id="report" class="panel" hidden><h2>تغییر ارزش حساب مجازی</h2><p id="range" class="muted"></p>
+<canvas id="curve" width="920" height="180" style="width:100%;height:150px" aria-label="ارزش حساب بر حسب تتر"></canvas>
+<h2>عملکرد ۹۰ روز اخیر</h2><p class="muted">بر اساس حداکثر ۲۰۰ خروج اخیر، هر خروج جزئی یک رکورد است. مبالغ به USDT هستند.</p><div class="tablewrap"><table><thead><tr><th>گروه</th><th>خروج</th><th>سودده</th><th>زیان‌ده</th><th>درصد برد</th><th>کارمزد</th><th>خالص</th></tr></thead><tbody id="stats"></tbody></table></div><button id="csv">دانلود تاریخچه CSV</button></section>
 <div id="layout" class="layout"><aside class="stack">
   <section class="panel"><h2>ربات معاملات دمو</h2><div class="status" id="robotStatus">در انتظار دریافت وضعیت</div>
   <div class="fields">
@@ -79,7 +81,7 @@ td{font-variant-numeric:tabular-nums}td button{padding:5px 10px}.tablewrap{max-h
   <label>ریسک<select id="mr"><option value="0.5">۰٫۵٪</option><option value="0.25">۰٫۲۵٪</option><option value="1">۱٪</option><option value="0">ثابت</option></select></label><label><input id="mg" type="checkbox" checked> خروج پله‌ای</label></div>
   <div class="actions"><button id="check">بررسی سیگنال</button><button id="execute" class="primary" disabled>ثبت مجازی</button></div><p id="preview">هنوز سیگنالی بررسی نشده است.</p></section>
   <section class="panel"><h2>فرصت‌های اسکن‌شده</h2><div class="tablewrap"><table><thead><tr><th>نماد</th><th>هفته</th><th>سناریو</th><th>امتیاز</th><th>دلیل</th></tr></thead><tbody id="opportunities"></tbody></table></div></section>
-  <section class="panel"><h2>پوزیشن‌های باز</h2><div class="status" id="exposure"></div><p class="muted">مقادیر مربوط به بخش باز معامله‌اند. ارزش ورود و ارزش فعلی بر حسب تتر هستند و با سود و زیان تفاوت دارند.</p><div class="tablewrap"><table><thead><tr><th>نماد</th><th>جهت و اهرم</th><th>مارجین (USDT)</th><th>مقدار دارایی</th><th>ارزش ورود (USDT)</th><th>ارزش فعلی (USDT)</th><th>قیمت ورود</th><th>آخرین قیمت</th><th>حد ضرر</th><th>هدف</th><th>خالص</th><th>عملیات</th></tr></thead><tbody id="positions"></tbody></table></div></section>
+  <section class="panel"><h2>پوزیشن‌های باز</h2><div class="status" id="exposure"></div><div id="management"></div><p class="muted">مقادیر مربوط به بخش باز معامله‌اند. ارزش ورود و ارزش فعلی بر حسب تتر هستند و با سود و زیان تفاوت دارند.</p><div class="tablewrap"><table><thead><tr><th>نماد</th><th>جهت و اهرم</th><th>مارجین (USDT)</th><th>مقدار دارایی</th><th>ارزش ورود (USDT)</th><th>ارزش فعلی (USDT)</th><th>قیمت ورود</th><th>آخرین قیمت</th><th>حد ضرر</th><th>هدف</th><th>خالص</th><th>عملیات</th></tr></thead><tbody id="positions"></tbody></table></div></section>
   <section class="panel"><h2>تاریخچه خروج‌ها</h2><div class="tablewrap"><table><thead><tr><th>نماد</th><th>بازار</th><th>زمان</th><th>مارجین (USDT)</th><th>مقدار</th><th>ارزش خروج (USDT)</th><th>دلیل</th><th>خالص</th></tr></thead><tbody id="history"></tbody></table></div></section>
 </div></div><footer>داده بازار ممکن است با تأخیر یا قطعی همراه باشد؛ سفارش‌ها و حد ضرر فقط در مدل و هنگام نمونه‌برداری اجرا می‌شوند. هیچ کلید API صرافی یا سفارش واقعی استفاده نمی‌شود.</footer></main>
 <script>
@@ -119,8 +121,19 @@ function render(m){
  }if(!o.children.length)empty(o,5,running?'در انتظار نتیجه • '+(m.scanError||m.phase||'در حال بررسی'):'هنوز نتیجه‌ای ثبت نشده است.');
  const money=n=>n.toLocaleString('en-US',{maximumSignificantDigits:10});
  $('exposure').textContent='جمع مارجین: '+money(a.open.reduce((v,p)=>v+p.margin,0))+' USDT • مجموع ارزش فعلی: '+money(a.open.reduce((v,p)=>v+p.qty*p.lastPrice,0))+' USDT'+(m.positions.some(x=>x.stale)?' • شامل قیمت کهنه':'');
- let pos=$('positions');pos.replaceChildren();for(const p of a.open){
+ $('management').replaceChildren();let pos=$('positions');pos.replaceChildren();for(const p of a.open){
   const net=m.positions.find(x=>x.id===p.id), btn=document.createElement('button');btn.textContent='بستن دمو';btn.disabled=busy;btn.onclick=()=>{if(window.confirm('خروج مجازی '+p.symbol+'؟'))action('/api/close',{id:p.id})};
+  const card=document.createElement('div');card.className='status';card.style.marginBlock='12px';
+  const heading=document.createElement('strong');heading.textContent=p.symbol+' • '+p.side+' '+p.leverage+'× • '+money(p.qty)+' '+p.symbol.replace(/USDT$/,'')+' • ارزش فعلی '+money(p.qty*p.lastPrice)+' USDT';
+  const info=document.createElement('p'), reason=document.createElement('p');reason.className='muted';
+  info.textContent=['بازده روی مارجین '+fmt(net?.net/p.margin*100)+'٪','مدت '+fmt(Math.floor((m.now-p.opened)/60000))+' دقیقه','کارمزد ورود '+fmt(p.openFee),'فاندینگ '+fmt(p.funding),'سربه‌سر '+fmt(net?.breakEven),p.market==='FUTURES'?'تخلیه تقریبی مارجین '+fmt(net?.liquidation):'',p.technicalTarget?'هدف تحلیل '+fmt(p.target):'هدف نسخه قبلی '+fmt(p.target),net?.stale?'قیمت کهنه':''].filter(Boolean).join(' • ');
+  reason.textContent=p.entryReason||'دلیل ورود ثبت نشده';card.append(heading,info,reason);
+  for(const percent of [25,50,75,0]){
+   const b=document.createElement('button');b.style.margin='3px';b.disabled=busy;
+   b.textContent=percent?'خروج '+percent+'٪':'حد ضرر سربه‌سر';
+   b.onclick=()=>{if(confirm(b.textContent+' برای '+p.symbol+' از بخش باز دمو؟'))action('/api/manage',{id:p.id,percent,qty:p.qty})};card.append(b)
+  }
+  card.append(btn.cloneNode(true));card.lastChild.onclick=btn.onclick;$('management').append(card);
   row(pos,[p.symbol+' / '+p.market,p.side+' '+p.leverage+'×',money(p.margin),money(p.qty)+' '+p.symbol.replace(/USDT$/,''),money(p.qty*p.entry),money(p.qty*p.lastPrice),fmt(p.entry),fmt(p.lastPrice)+(net?.stale?' (کهنه)':''),fmt(p.stop),fmt(p.target),fmt(net?.net),btn])
  }if(!pos.children.length)empty(pos,12,'پوزیشن بازی وجود ندارد.');
  let hist=$('history');hist.replaceChildren();for(const p of a.history)row(hist,[p.symbol,p.market,date(p.closed),money(p.margin),money(p.qty),money(p.qty*p.exit),p.reason,fmt(p.pnl)]);if(!hist.children.length)empty(hist,8,'هنوز خروجی ثبت نشده است.')
@@ -134,7 +147,7 @@ async function action(path,payload){if(busy)return;
  }
  busy=true;serial++;$('actionMessage').textContent='در حال ارسال…';if(last)render(last);
  try{await api(path,{method:'POST',headers:{'Content-Type':'application/json','X-Mahlin-Action':'1'},body:JSON.stringify(payload)});$('actionMessage').textContent='درخواست ثبت شد';}
- catch(e){$('actionMessage').textContent=e.message}finally{busy=false;if(path==='/api/close')$('feedback').textContent=$('actionMessage').textContent;await refresh()}}
+ catch(e){$('actionMessage').textContent=e.message}finally{busy=false;if(path==='/api/close'||path==='/api/manage')$('feedback').textContent=$('actionMessage').textContent;await refresh()}}
 $('start').onclick=()=>{if(window.confirm('ورود خودکار فقط با پول مجازی فعال شود؟'))action('/api/start',config())};
 $('scan').onclick=()=>action('/api/scan',config());$('stop').onclick=()=>action('/api/stop',{});
 function draw(){
@@ -185,6 +198,11 @@ async function post(path,p){return api('/api/'+path,{method:'POST',headers:{'Con
 async function settings(p){try{await post('settings',p);await refresh();$('feedback').textContent='ذخیره شد'}catch(e){$('feedback').textContent=e.message}}
 function extras(m){
  let s=m.state,r=m.report;
+ const pts=[...(s.curve||[]),[m.now,m.equity]],ys=pts.map(p=>p[1]),lo=Math.min(...ys),hi=Math.max(...ys),start=pts[0][0];
+ $('range').textContent=date(start)+' تا '+date(m.now)+' • کمینه '+fmt(lo)+' • بیشینه '+fmt(hi)+' USDT';
+ const ctx=$('curve').getContext('2d');ctx.clearRect(0,0,920,180);ctx.beginPath();
+ for(const [t,v] of pts)ctx.lineTo(8+904*(t-start)/Math.max(1,m.now-start),hi===lo?90:166-152*(v-lo)/(hi-lo));
+ ctx.strokeStyle=m.equity>=ys[0]?'#52d6be':'#ff8585';ctx.lineWidth=3;ctx.stroke();
  if(!settingsReady){$('drop').value=String(s.drop);$('notify').checked=s.alertsOn;settingsReady=true}
  if(JSON.stringify(watch)!==JSON.stringify(s.watch)){watch=s.watch;showPrices()}
  $('alerts').textContent=s.alerts.map(a=>a.symbol+'  '+fmt(a.change)+'%  •  '+date(a.time)).join('\n')||'هشداری ثبت نشده است.';
@@ -225,6 +243,7 @@ function summary(p){return p.side+' • '+p.reason+'\n'+(p.candleEvidence||'')+(
 function describe(d){
  $('signal').textContent=summary(d.plan)+'\nنشانه‌های ضعف: '+d.risk+' از ۷ • '+(d.reasons||'موردی ثبت نشد');
  const t=d.backtest;$('back').textContent=t?[d.symbol,d.market,d.frame,t.bars+' کندل',t.signals+' سیگنال',t.entries+' ورود',t.exits+' خروج','خالص '+fmt(t.net)+' USDT','بیشترین افت '+fmt(t.drawdown)+'%'].join(' • '):'کندل کافی موجود نیست';
+ if(t&&d.fixed)$('back').textContent='خروج پله‌ای • '+$('back').textContent+' | خروج ثابت • خالص '+fmt(d.fixed.net)+' USDT • افت '+fmt(d.fixed.drawdown)+'٪ • بدون فاندینگ تاریخی';
 }
 $('zoom').onchange=$('overlay').onchange=draw;
 $('chart').onpointermove=e=>{if(!chartData)return;let b=chartData.bars.slice(-Number($('zoom').value)),w=$('chart').clientWidth,k=b[Math.max(0,Math.min(b.length-1,Math.floor((e.offsetX-8)*b.length/(w-76))))];if(k)$('ohlc').textContent=date(k.t)+'  O '+fmt(k.o)+'  H '+fmt(k.h)+'  L '+fmt(k.l)+'  C '+fmt(k.c)+'  V '+fmt(k.v)};

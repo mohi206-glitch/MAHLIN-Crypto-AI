@@ -3,7 +3,7 @@ const fs=require('node:fs');
 (async()=>{
  const browser=await chromium.launch({channel:'chrome'});
  try{
- const password=fs.readFileSync(process.env.ProgramData+'/MAHLIN/Server/dashboard-password.txt','utf8').trim();
+ const password=process.env.MAHLIN_TEST_SECRET;
  for(const width of [360,1366]){
  const page=await browser.newPage({viewport:{width,height:850},httpCredentials:{username:'mahlin',password,origin:'http://127.0.0.1:8787'}});
  const errors=[];
@@ -41,7 +41,9 @@ const fs=require('node:fs');
  const values=await page.evaluate(()=>{
  const copy=JSON.parse(JSON.stringify(last));
  copy.state.account.open=[{id:'P1',market:'FUTURES',symbol:'BTCUSDT',qty:0.001,margin:10,entry:30000,lastPrice:32000,leverage:3,side:'LONG'}];
+ copy.positions=[{id:'P1',net:1.95,breakEven:30100,liquidation:20000}];
  render(copy);
+ if(document.querySelectorAll('#management button').length!==5||!document.querySelector('#management').textContent.includes('19.5٪'))throw Error('Management card missing');
  return [...document.querySelectorAll('#positions tr:first-child td')].slice(2,6).map(x=>x.textContent);
  });
  if(values.join('|')!=='10|0.001 BTC|30|32')throw Error('Position size display mismatch '+values);

@@ -7,13 +7,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class ServerEngine implements AutoCloseable {
     interface Feed {
         List<String> universe() throws Exception;
-        Indicators.Candle week(String symbol) throws Exception;
+        default List<String> universe(String market)throws Exception{return universe();}
         PaperSignal.Plan plan(String symbol,String market,int leverage) throws Exception;
         PaperMarket.Price quote(String symbol,String market) throws Exception;
     }
     static final class Live implements Feed {
         public List<String> universe() throws Exception {return SpotScan.universe();}
-        public Indicators.Candle week(String symbol) throws Exception {return SpotScan.week(symbol);}
+        public List<String> universe(String market)throws Exception{
+            List<String> all=universe();
+            if(PaperSignal.SPOT.equals(market))return all;
+            List<String> contracts=new ArrayList<>();
+            for(String s:all)if(PaperMarket.leverageLimit(s)>0)contracts.add(s);
+            return contracts;
+        }
         public PaperSignal.Plan plan(String symbol,String market,int leverage) throws Exception {return SpotScan.analyze(symbol,market,leverage);}
         public PaperMarket.Price quote(String symbol,String market) throws Exception {return PaperMarket.quote(symbol,market);}
     }
@@ -21,6 +27,8 @@ final class ServerEngine implements AutoCloseable {
     final Feed feed;
     private final ScheduledExecutorService workers=Executors.newScheduledThreadPool(3);
     private final AtomicBoolean marking=new AtomicBoolean(), scanning=new AtomicBoolean();
+    private final ExecutorService analysts=Executors.newFixedThreadPool(3);
+    private String catalogMarket="";
     private List<String> universe=List.of();
     private long catalogAt;
     private volatile String scanError="",quoteError="";
@@ -28,7 +36,7 @@ final class ServerEngine implements AutoCloseable {
     final ServerDesk desk;
     void launch(){
         workers.scheduleWithFixedDelay(desk::poll,0,30,TimeUnit.SECONDS);
-        workers.scheduleWithFixedDelay(this::markSafely,0,15,TimeUnit.SECONDS);
+        workers.scheduleWithFixedDelay(this::markSafely,0,5,TimeUnit.SECONDS);
         workers.scheduleWithFixedDelay(this::scanSafely,0,3,TimeUnit.SECONDS);
     }
     boolean expired(PaperLedger.Account a,long now){return a.auto&&now>=a.autoUntil;}
@@ -84,33 +92,34 @@ final class ServerEngine implements AutoCloseable {
         if(!start.account.auto&&start.manualRemaining<=0)return;
         long now=System.currentTimeMillis();
         phaseGeneration=start.generation;phase="دریافت فهرست بازارها";
-        if(universe.isEmpty()||now-catalogAt>600000){
-            List<String> active=new ArrayList<>(new LinkedHashSet<>(feed.universe()));
+        if(!catalogMarket.equals(start.account.autoMarket)||universe.isEmpty()||now-catalogAt>600000){
+            List<String> active=new ArrayList<>(new LinkedHashSet<>(feed.universe(start.account.autoMarket)));
             // Keep stable order so a red-week preference within each batch never starves other symbols.
             Collections.sort(active);
             if(active.isEmpty())throw new IllegalStateException("Empty catalog");
-            universe=List.copyOf(active);catalogAt=now;
+            universe=List.copyOf(active);catalogAt=now;catalogMarket=start.account.autoMarket;
         }
         int offset=Math.floorMod(start.account.scanOffset,universe.size());
         int count=Math.min(Math.min(3,universe.size()),start.account.auto?3:start.manualRemaining);
         ArrayList<String> batch=new ArrayList<>();
-        Map<String,Boolean> red=new HashMap<>();
+        Map<String,Future<PaperSignal.Plan>> pending=new LinkedHashMap<>();
+        phase="تحلیل هم‌زمان "+start.account.autoMarket;
         for(int i=0;i<count;i++){
             String symbol=universe.get((offset+i)%universe.size());batch.add(symbol);
-            if(store.snapshot().generation!=start.generation)return;
-            phase="دریافت کندل هفتگی "+symbol;
-            try{Indicators.Candle w=feed.week(symbol);red.put(symbol,w.close<w.open);}catch(Exception ignored){}
+            pending.put(symbol,analysts.submit(()->feed.plan(symbol,start.account.autoMarket,start.account.autoLeverage)));
         }
-        batch.sort(Comparator.comparing((String x)->!red.getOrDefault(x,false)));
         ArrayList<PaperSignal.Plan> results=new ArrayList<>();
         int failed=0,opened=0;String lastFailure="";
         for(String symbol:batch){
-            if(Thread.currentThread().isInterrupted())return;
-            if(store.snapshot().generation!=start.generation)return;
+            try{results.add(pending.get(symbol).get());}
+            catch(InterruptedException ex){Thread.currentThread().interrupt();return;}
+            catch(ExecutionException ex){failed++;lastFailure=diagnostic(ex.getCause());}
+        }
+        results.sort(Comparator.comparing((PaperSignal.Plan p)->!p.redWeek).thenComparingDouble(p->-p.rank));
+        for(PaperSignal.Plan plan:results){
+            if(Thread.currentThread().isInterrupted()||store.snapshot().generation!=start.generation)return;
+            String symbol=plan.symbol;
             try{
-                phase="تحلیل "+symbol;
-                PaperSignal.Plan plan=feed.plan(symbol,start.account.autoMarket,start.account.autoLeverage);
-                results.add(plan);
                 if(!start.account.auto||!plan.eligible()||start.account.autoConfirm&&!plan.aligned)continue;
                 ServerStore.State current=store.snapshot();
                 if(!current.account.auto||current.generation!=start.generation||current.account.open.size()>=3||
@@ -153,11 +162,24 @@ final class ServerEngine implements AutoCloseable {
         });
     }
     void stop(){scanError="";store.transact(s->{s.generation++;s.account.auto=false;s.manualRemaining=0;s.scanStatus="ورود و اسکن متوقف شد؛ پایش پوزیشن‌ها ادامه دارد";return null;});}
+    void manage(String id,int percent,double qty)throws Exception{
+        if(!List.of(0,25,50,75).contains(percent)||!id.matches("P[0-9]{1,19}"))throw new IllegalArgumentException("درخواست نامعتبر");
+        PaperLedger.Position p=PaperLedger.find(store.snapshot().account,id);
+        PaperMarket.Price quote=feed.quote(p.symbol,p.market);
+        store.transact(s->{
+            PaperLedger.Position current=PaperLedger.find(s.account,id);
+            if(current.qty!=qty)throw new IllegalArgumentException("مقدار پوزیشن تغییر کرده است. دوباره بررسی کنید");
+            long now=System.currentTimeMillis();
+            if(percent==0)PaperLedger.moveBreakEven(s.account,id,quote,now);
+            else PaperLedger.closeFraction(s.account,id,quote,percent/100.0,"خروج دستی "+percent+"٪",now);
+            return null;
+        });
+    }
     void closePosition(String id) throws Exception {
         PaperLedger.Position p=PaperLedger.find(store.snapshot().account,id);
         PaperMarket.Price price=feed.quote(p.symbol,p.market);
         store.transact(s->PaperLedger.close(s.account,id,price,"خروج دستی",System.currentTimeMillis()));
     }
-    @Override public void close(){workers.shutdownNow();}
+    @Override public void close(){workers.shutdownNow();analysts.shutdownNow();}
 }
 

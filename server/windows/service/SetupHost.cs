@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 static class SetupHost {
     private const string ServiceName="MAHLINServer";
-    private const string Title="MAHLIN Crypto AI 2.9.1";
+    private const string Title="MAHLIN Crypto AI 3.0.0";
     private static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"MAHLIN","Server");
     private static readonly string ProgramDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"MAHLIN Server");
     [STAThread]
@@ -29,7 +29,7 @@ static class SetupHost {
             }
             bool installed=false;
             foreach(ServiceController s in ServiceController.GetServices()){using(s){if(s.ServiceName==ServiceName)installed=true;}}
-            string description=installed?"نسخه موجود به‌روزرسانی می‌شود؛ داده‌های دمو و رمز عبور حفظ می‌شوند.":"سرور و پنل وب MAHLIN روی ویندوز نصب می‌شوند و سرویس در زمان راه‌اندازی سیستم اجرا خواهد شد.";
+            string description=installed?"نسخه موجود به‌روزرسانی می‌شود؛ دفتر دمو حفظ می‌شود. در ارتقا از نسخه ۲ رمز جدید صادر و ورود خودکار متوقف می‌شود.":"سرور و پنل وب MAHLIN روی ویندوز نصب می‌شوند و سرویس در زمان راه‌اندازی سیستم اجرا خواهد شد.";
             if(!quiet&&MessageBox.Show(description+"\n\nفقط معاملات مجازی؛ هیچ سفارش واقعی انجام نمی‌شود.\nآیا نصب را شروع می‌کنید؟",Title,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return 0;
             if(installed&&quiet)throw new InvalidOperationException("Automatic upgrade requires explicit interactive confirmation.");
             scratch=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"MAHLIN-Setup-"+Guid.NewGuid().ToString("N"));
@@ -46,7 +46,7 @@ static class SetupHost {
             // Store the same installer to make service maintenance available without separate downloads.
             File.Copy(Assembly.GetExecutingAssembly().Location,Path.Combine(ProgramDir,"MAHLIN-Setup.exe"),true);
             if(!quiet){
-                string secret=File.ReadAllText(Path.Combine(Data,"dashboard-password.txt")).Trim();
+                string secret=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(Data,"dashboard.dpapi")),null,System.Security.Cryptography.DataProtectionScope.LocalMachine));
                 using(Form form=new Form()){
                     form.Text=Title+" — نصب موفق";form.Width=540;form.Height=330;form.StartPosition=FormStartPosition.CenterScreen;
                     form.Font=new System.Drawing.Font("Segoe UI",11);form.RightToLeft=RightToLeft.Yes;form.RightToLeftLayout=true;

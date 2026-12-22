@@ -25,6 +25,23 @@ New-Item -ItemType Directory -Force $data | Out-Null
 # Only SYSTEM, Administrators and the low-privilege LocalService identity can access the service ledger/password.
 & icacls.exe $data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-19:(OI)(CI)M' | Out-Null
 if ($LASTEXITCODE -ne 0) {throw 'Cannot secure the service data directory.'}
+Add-Type -AssemblyName System.Security
+$vault=Join-Path $data 'dashboard.dpapi'
+$old=Join-Path $data 'dashboard-password.txt'
+$scope=[System.Security.Cryptography.DataProtectionScope]::LocalMachine
+if (!(Test-Path -LiteralPath $vault)) {
+    $bytes=New-Object byte[] 32
+    $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
+    try {$rng.GetBytes($bytes)} finally {$rng.Dispose()}
+    $token=[Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+    $blob=[System.Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($token),$null,$scope)
+    $temp=Join-Path $data ([Guid]::NewGuid().ToString('N'))
+    [IO.File]::WriteAllBytes($temp,$blob)
+    [IO.File]::Move($temp,$vault)
+}
+$check=[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($vault),$null,$scope))
+if ($check -cnotmatch '^[A-Za-z0-9_-]{43}$') {throw 'Invalid dashboard credential'}
+if (Test-Path -LiteralPath $old) {Remove-Item -LiteralPath $old}
 if (Test-Path -LiteralPath $program) {
     if (!(Test-Path -LiteralPath (Join-Path $program 'MAHLIN-managed-install.txt'))) {throw "Installation path already exists: $program"}
     Move-Item -LiteralPath $program -Destination ($program+'.backup-'+[Guid]::NewGuid().ToString('N'))
@@ -66,4 +83,4 @@ try {
 Write-Host 'MAHLIN runs automatically at boot, before sign-in.'
 Write-Host 'Dashboard: http://127.0.0.1:8787/'
 Write-Host 'User: mahlin'
-Write-Host "Read the password privately from $data\dashboard-password.txt (Administrator)."
+Write-Host "Use Get-Dashboard-Password.ps1 (Administrator)."

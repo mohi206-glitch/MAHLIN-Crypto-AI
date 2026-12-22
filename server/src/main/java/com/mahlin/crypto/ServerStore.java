@@ -12,6 +12,8 @@ final class ServerStore implements AutoCloseable {
     static final Gson JSON = new Gson();
     static final class State {
         PaperLedger.Account account = new PaperLedger.Account();
+        int schema;
+        ArrayList<double[]> curve=new ArrayList<>();
         long generation;
         String scanStatus = "هنوز اسکن نشده", quoteStatus = "در انتظار بررسی";
         long lastScan, lastQuote;
@@ -45,7 +47,14 @@ final class ServerStore implements AutoCloseable {
                 if(Files.size(file)>8_000_000)throw new IOException("Ledger too large");
                 state=JSON.fromJson(Files.readString(file),State.class);
                 validate(state);
-            }else{state=new State();save(state);}
+                if(state.schema>3)throw new IOException("Newer ledger");
+                if(state.schema<3){
+                    backup("before-v3-"+System.currentTimeMillis());
+                    state.account.auto=false;state.manualRemaining=0;state.generation++;
+                    state.opportunities.clear();state.scanStatus="ارتقا انجام شد • برای شروع دوباره تنظیمات را بررسی کنید";
+                    state.schema=3;save(state);
+                }
+            }else{state=new State();state.schema=3;save(state);}
         }catch(Exception e){close();throw new IOException("Cannot read existing ledger; no reset performed", e);}
     }
     private static void validate(State s) throws IOException {
@@ -66,7 +75,33 @@ final class ServerStore implements AutoCloseable {
         state=next;
         return result;
     }
+    private String savedDay="";
+    private void backup(String name) throws IOException {
+        Path dir=Files.createDirectories(file.resolveSibling("backups"));
+        Path out=dir.resolve(name+".json");
+        if(Files.exists(out))return;
+        Path temp=Files.createTempFile(dir,"copy",".tmp");
+        try{
+            Files.copy(file,temp,StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temp,out,StandardCopyOption.ATOMIC_MOVE);
+        }finally{Files.deleteIfExists(temp);}
+    }
     private void save(State next) throws IOException {
+        long now=System.currentTimeMillis();
+        String day=java.time.LocalDate.now().toString();
+        if(!day.equals(savedDay)&&Files.exists(file)){
+            try{
+                backup("ledger-"+day);
+                try(var files=Files.list(file.resolveSibling("backups"))){
+                    for(Path p:files.filter(f->f.getFileName().toString().matches("ledger-[0-9]{4}-[0-9]{2}-[0-9]{2}[.]json")).sorted(Comparator.reverseOrder()).skip(14).toList())Files.deleteIfExists(p);
+                }
+                savedDay=day;
+            }catch(IOException ex){System.err.println("Daily backup unavailable");}
+        }
+        if(next.curve.isEmpty()||now-next.curve.get(next.curve.size()-1)[0]>=60000){
+            next.curve.add(new double[]{now,next.account.equity()});
+            if(next.curve.size()>1440)next.curve.remove(0);
+        }
         byte[] bytes=JSON.toJson(next).getBytes(StandardCharsets.UTF_8);
         Path tmp=file.resolveSibling("ledger.tmp");
         try(FileOutputStream out=new FileOutputStream(tmp.toFile())){

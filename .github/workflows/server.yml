@@ -1,4 +1,4 @@
-name: MAHLIN 2.9.1 Windows and web
+name: MAHLIN 3.0.0 Windows and web
 on:
   push:
     branches: [online-2.8, main]
@@ -24,12 +24,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          jpackage --type app-image --name MAHLIN-Server --app-version 2.9.1 --input server/build/install/mahlin-server/lib --main-jar mahlin-server.jar --main-class com.mahlin.crypto.ServerMain --add-modules 'jdk.httpserver,jdk.crypto.ec' --win-console --dest dist
+          jpackage --type app-image --name MAHLIN-Server --app-version 3.0.0 --input server/build/install/mahlin-server/lib --main-jar mahlin-server.jar --main-class com.mahlin.crypto.ServerMain --add-modules 'jdk.httpserver,jdk.crypto.ec' --win-console --dest dist
           if ($LASTEXITCODE -ne 0) { throw "jpackage failed" }
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           $hostSource = Join-Path $PWD 'server\windows\service\ServiceHost.cs'
           $hostOutput = Join-Path $PWD 'dist\MAHLIN-Service.exe'
-          & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll "/out:$hostOutput" $hostSource
+          & $csc /nologo /target:exe /platform:x64 /reference:System.Security.dll /reference:System.ServiceProcess.dll "/out:$hostOutput" $hostSource
           if ($LASTEXITCODE -ne 0) { throw "Service host compilation failed" }
           Copy-Item server/windows/Install-Service.ps1,server/windows/Uninstall-Service.ps1,server/windows/Get-Dashboard-Password.ps1,server/windows/Open-Dashboard.cmd dist/
           Copy-Item server/README.fa.md dist/
@@ -42,10 +42,30 @@ jobs:
           $manifest=Join-Path $PWD 'server\windows\service\SetupHost.manifest'
           $payload=Join-Path $PWD 'mahlin-payload.zip'
           $setupOutput=Join-Path $PWD 'MAHLIN-Setup.exe'
-          & $csc /nologo /target:winexe /platform:x64 /codepage:65001 /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/win32manifest:$manifest" "/resource:$payload,MAHLIN.Payload" "/out:$setupOutput" $setupSource
+          & $csc /nologo /target:winexe /platform:x64 /codepage:65001 /reference:System.Security.dll /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/win32manifest:$manifest" "/resource:$payload,MAHLIN.Payload" "/out:$setupOutput" $setupSource
           if ($LASTEXITCODE -ne 0) { throw "Single EXE compilation failed" }
       - name: Install browser testing tools
         run: npm install --no-save --ignore-scripts playwright-core@1.52.0
+      - uses: actions/checkout@v4
+        with:
+          ref: 9343688eeefe1bf0ce7c81732e3fa6e0f656cc0c
+          path: legacy
+          persist-credentials: false
+      - name: Generate a real 2.9.1 ledger for migration
+        shell: powershell
+        run: |
+          gradle -p legacy/server installDist
+          if ($LASTEXITCODE -ne 0) {throw 'Old build failed'}
+          $env:MAHLIN_DATA_DIR=Join-Path $env:RUNNER_TEMP 'demo291'
+          $env:MAHLIN_SERVICE='1'
+          $old=Start-Process java -ArgumentList '-cp legacy/server/build/install/mahlin-server/lib/* com.mahlin.crypto.ServerMain' -PassThru
+          Start-Sleep -Seconds 6
+          if ($old.HasExited) {throw 'Old app exited'}
+          New-Item -ItemType File "$env:MAHLIN_DATA_DIR\service-stop.request" | Out-Null
+          if (!$old.WaitForExit(15000)) {throw 'Old app failed to stop'}
+          $data=Join-Path $env:ProgramData 'MAHLIN\Server'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Copy-Item "$env:MAHLIN_DATA_DIR\ledger.json","$env:MAHLIN_DATA_DIR\dashboard-password.txt" $data
       - name: Verify actual Setup EXE install, auth, restart and stop
         shell: powershell
         run: |
@@ -60,11 +80,16 @@ jobs:
             $info=Get-CimInstance Win32_Service -Filter "Name='MAHLINServer'"
             if ($info.StartMode -ne 'Auto' -or $info.StartName -notmatch 'LocalService$' -or $info.State -ne 'Running') {throw 'Unexpected service configuration'}
             $data=Join-Path $env:ProgramData 'MAHLIN\Server'
-            $password=(Get-Content -LiteralPath "$data\dashboard-password.txt").Trim()
+            if(Test-Path "$data\dashboard-password.txt"){throw 'Unprotected credential'}
+            $backup=Get-ChildItem "$data\backups\before-v3-*.json" | Select-Object -First 1
+            if((Get-FileHash $backup.FullName).Hash -ne (Get-FileHash "$env:RUNNER_TEMP\demo291\ledger.json").Hash){throw 'Migration backup mismatch'}
+            Write-Host 'Verified 2.9.1 ledger backup'
+            $password= & .\dist\Get-Dashboard-Password.ps1
+            $env:MAHLIN_TEST_SECRET=$password
             $auth='Basic '+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("mahlin:$password"))
             $headers=@{Authorization=$auth}
             $before=Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/state' -Headers $headers
-            if ($before.version -ne '2.9.1' -or !$before.paperOnly -or $before.state.account.cash -ne 200) {throw 'Wrong initial ledger'}
+            if ($before.version -ne '3.0.0' -or !$before.paperOnly -or $before.state.account.cash -ne 200) {throw 'Wrong initial ledger'}
             Restart-Service -Name MAHLINServer
             $restarted=$false
             for($i=0;$i -lt 25;$i++){
@@ -97,6 +122,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: MAHLIN-2.9.1-Setup
+          name: MAHLIN-3.0.0-Setup
           path: MAHLIN-Setup.exe
 

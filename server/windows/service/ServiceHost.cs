@@ -39,6 +39,7 @@ sealed class MahlinService : ServiceBase {
         psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
         psi.EnvironmentVariables["MAHLIN_DATA_DIR"] = data;
         psi.EnvironmentVariables["MAHLIN_SERVICE"] = "1";
+        psi.EnvironmentVariables["MAHLIN_DASHBOARD_SECRET"] = System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(data,"dashboard.dpapi")),null,System.Security.Cryptography.DataProtectionScope.LocalMachine));
         child = new Process();child.StartInfo=psi;child.EnableRaisingEvents=true;
         child.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e){Log(e.Data);};
         child.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e){Log(e.Data);};

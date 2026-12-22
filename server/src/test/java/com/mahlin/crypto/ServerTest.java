@@ -8,6 +8,36 @@ import java.net.http.*;
 import com.sun.net.httpserver.HttpServer;
 
 public class ServerTest {
+    @Test public void v3Position()throws Exception{
+        try(ServerStore store=new ServerStore(Files.createTempDirectory("position"));ServerEngine engine=new ServerEngine(store,fake())){
+            var plan=fake().plan("BTCUSDT","SPOT",1);
+            var quote=fake().quote("BTCUSDT","SPOT");
+            var pos=store.transact(s->PaperLedger.open(s.account,plan,quote,10,0,"TEST",false,System.currentTimeMillis()));
+            assertEquals(105,pos.target,0);
+            engine.manage(pos.id,25,pos.qty);
+            try{engine.manage(pos.id,25,pos.qty);fail();}catch(IllegalArgumentException expected){}
+            var a=store.snapshot().account;
+            assertEquals(pos.qty*.75,a.open.get(0).qty,1e-10);
+            long now=System.currentTimeMillis();
+            assertTrue(PaperLedger.moveBreakEven(a,pos.id,new PaperMarket.Price("BTCUSDT","SPOT",103,now),now));
+            assertEquals(1,PaperLedger.mark(a,new PaperMarket.Price("BTCUSDT","SPOT",105,now+1),now+1));
+            assertTrue(a.open.isEmpty());
+        }
+    }
+    @Test public void migration()throws Exception{
+        Path dir=Files.createTempDirectory("legacy");
+        var s=new ServerStore.State();s.account.cash=174;s.account.auto=true;s.manualRemaining=8;
+        String old=ServerStore.JSON.toJson(s);Files.writeString(dir.resolve("ledger.json"),old);
+        try(ServerStore store=new ServerStore(dir)){
+            assertEquals(174,store.snapshot().account.cash,0);
+            assertFalse(store.snapshot().account.auto);assertEquals(0,store.snapshot().manualRemaining);
+            try(var files=Files.list(dir.resolve("backups"))){
+                assertEquals(old,Files.readString(files.filter(p->p.getFileName().toString().startsWith("before-v3")).findFirst().get()));
+            }
+        }
+        assertEquals("BTC-SWAP-USDT",SpotScan.instrument("BTCUSDT","FUTURES"));
+        assertEquals("BTCUSDT",SpotScan.instrument("BTCUSDT","SPOT"));
+    }
     @Test public void repeatedScanPreservesProgress() throws Exception{
         try(ServerStore store=new ServerStore(Files.createTempDirectory("scan"));ServerEngine engine=new ServerEngine(store,fake())){
             engine.configure("SPOT",1,10,.5,false,false,2,false);engine.scan();
