@@ -37,6 +37,8 @@ public final class ServerMain {
         return secret;
     }
     static Path dataDirectory(){
+        String explicit=System.getenv("MAHLIN_DATA_DIR");
+        if(explicit!=null&&!explicit.isBlank())return Path.of(explicit);
         String local=System.getenv("LOCALAPPDATA");
         return local!=null?Path.of(local,"MAHLIN","Server"):Path.of(System.getProperty("user.home"),".mahlin-server");
     }
@@ -55,6 +57,15 @@ public final class ServerMain {
                 try{store.close();}catch(IOException ignored){}
             }));
             http.start();engine.launch();
+            if("1".equals(System.getenv("MAHLIN_SERVICE"))){
+                Thread watcher=new Thread(()->{
+                    Path stop=dir.resolve("service-stop.request");
+                    try{while(!Thread.currentThread().isInterrupted()){
+                        if(Files.exists(stop)){System.exit(0);return;}
+                        Thread.sleep(500);
+                    }}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
+                },"SCM-stop-watcher");watcher.setDaemon(true);watcher.start();
+            }
             System.out.println("MAHLIN 2.8 | paper only | http://127.0.0.1:8787");
             System.out.println("Username: mahlin");
             System.out.println("Password file: "+dir.resolve("dashboard-password.txt"));
