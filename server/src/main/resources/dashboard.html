@@ -13,7 +13,7 @@ main{max-width:1280px;margin:auto;padding:24px}header{display:flex;justify-conte
 </style>
 </head>
 <body><main>
-<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 2.8 • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
+<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 2.8.1 • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
 <div class="notice">فقط معاملات مجازی؛ حساب این سرور مستقل از دفتر معاملات محلی گوشی است. هدف مدل تضمین سود نیست.</div>
 <div class="grid">
   <div class="panel"><div class="muted">موجودی آزاد (USDT)</div><div class="metric" id="cash">—</div></div>
@@ -27,7 +27,7 @@ main{max-width:1280px;margin:auto;padding:24px}header{display:flex;justify-conte
     <label>بازار<select id="market"><option>SPOT</option><option>FUTURES</option></select></label>
     <label>اهرم<select id="leverage"><option value="1">1×</option><option value="0">خودکار</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="5">5×</option></select></label>
     <label>سقف مارجین<input id="margin" type="number" min="10" max="1000" step=".01" value="10"></label>
-    <label>ریسک هر ورود<select id="risk"><option value=".5">۰٫۵٪</option><option value=".25">۰٫۲۵٪</option><option value="1">۱٪</option><option value="0">مارجین ثابت</option></select></label>
+    <label>ریسک هر ورود<select id="risk"><option value="0.5">۰٫۵٪</option><option value="0.25">۰٫۲۵٪</option><option value="1">۱٪</option><option value="0">مارجین ثابت</option></select></label>
     <label>مدت فعالیت<select id="hours"><option value="8">۸ ساعت</option><option value="2">۲ ساعت</option><option value="24">۲۴ ساعت</option><option value="0">تا توقف</option></select></label>
   </div>
   <div class="checks"><label><input type="checkbox" id="confirm"> تأیید روند ۴ساعته</label><label><input type="checkbox" id="managed"> خروج پله‌ای و تریلینگ</label></div>
@@ -39,7 +39,7 @@ main{max-width:1280px;margin:auto;padding:24px}header{display:flex;justify-conte
   <section class="panel"><h2>تحلیل تکنیکال اسپات</h2><div class="chartform">
     <label>نماد <input id="symbol" value="BTCUSDT" maxlength="28" dir="ltr"></label>
     <label>بازه <select id="frame"><option>1h</option><option>15m</option><option>4h</option><option>1d</option><option>1w</option></select></label><button id="analyze" class="primary">تحلیل</button>
-  </div><div class="muted" id="chartStatus">کندل‌های بسته‌شده، از داده عمومی Toobit</div>
+  </div><div class="muted" id="chartStatus">برای نمایش نمودار، «تحلیل» را بزنید.</div>
   <div class="chart-box"><canvas id="chart" aria-label="نمودار کندل قیمت، میانگین متحرک، باند بولینگر و حجم"></canvas></div>
   <div class="muted" style="direction:ltr;text-align:left"><span class="good">EMA20</span> &nbsp; <span class="warning">EMA50</span> &nbsp; <span style="color:#9aa9ff">Bollinger 20</span> &nbsp; | Volume</div>
   <div class="indicators" id="indicators"></div><p class="muted" style="margin-top:12px">ADX قدرت روند است، نه جهت. VWAP و OBV بر پایه ۲۰ کندل بسته؛ Stoch RSI خام ۱۴ کندلی. این چهار شاخص جدید هنوز شرط ورود ربات نیستند.</p>
@@ -79,7 +79,7 @@ function render(m){
  }if(!pos.children.length)empty(pos,8,'پوزیشن بازی وجود ندارد.');
  let hist=$('history');hist.replaceChildren();for(const p of a.history)row(hist,[p.symbol,p.market,date(p.closed),p.reason,fmt(p.pnl)]);if(!hist.children.length)empty(hist,5,'هنوز خروجی ثبت نشده است.')
 }
-async function refresh(){try{render(await api('/api/state'))}catch(e){$('connection').textContent='اتصال ناموفق';$('connection').className='badge bad';$('start').disabled=true;$('scan').disabled=true;}}
+async function refresh(){try{render(await api('/api/state'))}catch(e){$('connection').textContent='اتصال ناموفق: '+e.message;$('connection').className='badge bad';$('start').disabled=true;$('scan').disabled=true;}}
 function config(){return {market:$('market').value,leverage:Number($('leverage').value),margin:Number($('margin').value),risk:Number($('risk').value),hours:Number($('hours').value),confirm:$('confirm').checked,managed:$('managed').checked}}
 async function action(path,payload){if(busy)return;busy=true;$('actionMessage').textContent='در حال ارسال…';if(last)render(last);
  try{await api(path,{method:'POST',headers:{'Content-Type':'application/json','X-Mahlin-Action':'1'},body:JSON.stringify(payload)});$('actionMessage').textContent='درخواست ثبت شد';}

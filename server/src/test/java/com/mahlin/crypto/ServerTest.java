@@ -8,6 +8,12 @@ import java.net.http.*;
 import com.sun.net.httpserver.HttpServer;
 
 public class ServerTest {
+    @Test public void networkDiagnosticsDoNotLeakDetails(){
+        assertEquals("HTTP 403",ServerEngine.diagnostic(new java.io.IOException("private",new Market.HttpError(403))));
+        assertEquals("DNS lookup failed",ServerEngine.diagnostic(new java.net.UnknownHostException("sensitive")));
+        assertEquals("TLS handshake/certificate",ServerEngine.diagnostic(new javax.net.ssl.SSLHandshakeException("private")));
+        assertEquals("Ledger write failed",ServerEngine.diagnostic(new java.io.UncheckedIOException(new java.io.IOException("private"))));
+    }
     @Test public void ledgerPersistsAndRejectsSecondProcess() throws Exception{
         Path p=Files.createTempDirectory("mahlin-test");
         try(ServerStore store=new ServerStore(p)){

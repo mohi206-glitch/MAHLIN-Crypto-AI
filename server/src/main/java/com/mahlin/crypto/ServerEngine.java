@@ -30,13 +30,28 @@ final class ServerEngine implements AutoCloseable {
         workers.scheduleWithFixedDelay(this::scanSafely,0,3,TimeUnit.SECONDS);
     }
     boolean expired(PaperLedger.Account a,long now){return a.auto&&now>=a.autoUntil;}
+    static String diagnostic(Throwable e){
+        for(Throwable c=e;c!=null;c=c.getCause()){
+            if(c instanceof Market.HttpError h)return "HTTP "+h.status;
+            if(c instanceof javax.net.ssl.SSLHandshakeException)return "TLS handshake/certificate";
+            if(c instanceof javax.net.ssl.SSLException)return "TLS error";
+            if(c instanceof java.net.UnknownHostException)return "DNS lookup failed";
+            if(c instanceof java.net.SocketTimeoutException)return "Network timeout";
+            if(c instanceof java.net.ConnectException)return "Connection failed";
+            if(c instanceof java.io.UncheckedIOException)return "Ledger write failed";
+            if("Stale ticker".equals(c.getMessage()))return "Stale ticker";
+            if("Invalid or empty ticker response".equals(c.getMessage()))return "Invalid ticker";
+            if("Invalid or empty exchangeInfo".equals(c.getMessage()))return "Invalid exchangeInfo";
+        }
+        return e.getClass().getSimpleName();
+    }
     void markSafely(){
         if(!marking.compareAndSet(false,true))return;
-        try{mark();quoteError="";}catch(Exception e){quoteError="خطای پایش یا ذخیره؛ تلاش مجدد";}finally{marking.set(false);}
+        try{mark();quoteError="";}catch(Exception e){quoteError="خطای پایش یا ذخیره: "+diagnostic(e);}finally{marking.set(false);}
     }
     void scanSafely(){
         if(!scanning.compareAndSet(false,true))return;
-        try{scan();scanError="";}catch(Exception e){scanError="دریافت بازار یا ذخیره ناموفق؛ تلاش مجدد";}finally{scanning.set(false);}
+        try{scan();scanError="";}catch(Exception e){String reason="دریافت بازار یا ذخیره ناموفق: "+diagnostic(e);if(!reason.equals(scanError))System.err.println("Market scan: "+diagnostic(e));scanError=reason;}finally{scanning.set(false);}
     }
     String quoteError(){return quoteError;}
     String scanError(){return scanError;}
@@ -80,7 +95,7 @@ final class ServerEngine implements AutoCloseable {
         }
         batch.sort(Comparator.comparing((String x)->!red.getOrDefault(x,false)));
         ArrayList<PaperSignal.Plan> results=new ArrayList<>();
-        int failed=0,opened=0;
+        int failed=0,opened=0;String lastFailure="";
         for(String symbol:batch){
             if(Thread.currentThread().isInterrupted())return;
             if(store.snapshot().generation!=start.generation)return;
@@ -99,8 +114,9 @@ final class ServerEngine implements AutoCloseable {
                     try{PaperLedger.open(a,plan,price,a.autoMargin,a.autoRiskPercent,"AUTO",a.autoManaged,t);a.autoPause="";return true;}
                     catch(IllegalArgumentException e){a.autoPause=e.getMessage();return false;}
                 }))opened++;
-            }catch(Exception e){failed++;}
+            }catch(Exception e){failed++;lastFailure=diagnostic(e);}
         }
+        final String details=failed>0?" | "+lastFailure:"";
         final int errors=failed,entries=opened,total=universe.size(),next=(offset+count)%total;
         store.transact(s->{
             if(s.generation!=start.generation)return null;
@@ -110,7 +126,7 @@ final class ServerEngine implements AutoCloseable {
             s.opportunities.removeIf(p->!p.fresh(s.lastScan));
             s.opportunities.sort(Comparator.<PaperSignal.Plan>comparingInt(p->p.eligible()?1:0).reversed().thenComparing(Comparator.comparingInt((PaperSignal.Plan p)->p.rank).reversed()));
             while(s.opportunities.size()>100)s.opportunities.remove(s.opportunities.size()-1);
-            s.scanStatus="بررسی "+count+" | خطا "+errors+" | ورود مجازی "+entries;return null;
+            s.scanStatus="بررسی "+count+" | خطا "+errors+" | ورود مجازی "+entries+details;return null;
         });
     }
     void configure(String market,int lev,double margin,double risk,boolean confirm,boolean managed,int hours,boolean auto){

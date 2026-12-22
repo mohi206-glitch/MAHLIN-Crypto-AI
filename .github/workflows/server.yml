@@ -1,4 +1,4 @@
-name: MAHLIN 2.8 Windows and web
+name: MAHLIN 2.8.1 Windows and web
 on:
   push:
     branches: [online-2.8, main]
@@ -24,7 +24,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          jpackage --type app-image --name MAHLIN-Server --app-version 2.8.0 --input server/build/install/mahlin-server/lib --main-jar mahlin-server.jar --main-class com.mahlin.crypto.ServerMain --add-modules jdk.httpserver --win-console --dest dist
+          jpackage --type app-image --name MAHLIN-Server --app-version 2.8.1 --input server/build/install/mahlin-server/lib --main-jar mahlin-server.jar --main-class com.mahlin.crypto.ServerMain --add-modules 'jdk.httpserver,jdk.crypto.ec' --win-console --dest dist
           if ($LASTEXITCODE -ne 0) { throw "jpackage failed" }
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           $hostSource = Join-Path $PWD 'server\windows\service\ServiceHost.cs'
@@ -62,7 +62,7 @@ jobs:
             $auth='Basic '+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("mahlin:$password"))
             $headers=@{Authorization=$auth}
             $before=Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/state' -Headers $headers
-            if (!$before.paperOnly -or $before.state.account.cash -ne 200) {throw 'Wrong initial ledger'}
+            if ($before.version -ne '2.8.1' -or !$before.paperOnly -or $before.state.account.cash -ne 200) {throw 'Wrong initial ledger'}
             Restart-Service -Name MAHLINServer
             $restarted=$false
             for($i=0;$i -lt 25;$i++){
@@ -73,6 +73,17 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (!$restarted) {throw 'Ledger/password unavailable after service restart'}
+            $headers['X-Mahlin-Action']='1'
+            $config='{"market":"SPOT","leverage":1,"margin":10,"risk":0.5,"hours":2,"confirm":false,"managed":false}'
+            Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/scan' -Method Post -Headers $headers -ContentType 'application/json' -Body $config | Out-Null
+            for($i=0;$i -lt 15;$i++){
+              Start-Sleep -Seconds 2
+              $probe=Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/state' -Headers $headers -TimeoutSec 5
+              if($probe.scanError -or $probe.state.scanned -gt 0){break}
+            }
+            if($probe.state.account.auto -or $probe.state.account.open.Count -gt 0){throw 'Manual scan must not trade'}
+            Write-Host ("Market probe: active={0}, scanned={1}, failures={2}, details={3}" -f $probe.state.total,$probe.state.scanned,$probe.state.failures,$probe.scanError)
+            if(!$probe.state.scanned -or $probe.state.failures -eq $probe.state.scanned){Write-Warning 'Live market scan unconfirmed on runner'}
             Stop-Service -Name MAHLINServer
             if ((Get-Service MAHLINServer).Status -ne 'Stopped') {throw 'Service did not stop'}
           } finally {
@@ -82,5 +93,5 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: MAHLIN-2.8-Setup
+          name: MAHLIN-2.8.1-Setup
           path: MAHLIN-Setup.exe
