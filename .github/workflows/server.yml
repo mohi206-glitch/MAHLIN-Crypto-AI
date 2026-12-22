@@ -27,16 +27,34 @@ jobs:
           jpackage --type app-image --name MAHLIN-Server --app-version 2.8.0 --input server/build/install/mahlin-server/lib --main-jar mahlin-server.jar --main-class com.mahlin.crypto.ServerMain --add-modules jdk.httpserver --win-console --dest dist
           if ($LASTEXITCODE -ne 0) { throw "jpackage failed" }
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-          & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll /out:dist/MAHLIN-Service.exe server/windows/service/ServiceHost.cs
+          $hostSource = Join-Path $PWD 'server\windows\service\ServiceHost.cs'
+          $hostOutput = Join-Path $PWD 'dist\MAHLIN-Service.exe'
+          & $csc /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll "/out:$hostOutput" $hostSource
           if ($LASTEXITCODE -ne 0) { throw "Service host compilation failed" }
           Copy-Item server/windows/Install-Service.ps1,server/windows/Uninstall-Service.ps1,server/windows/Get-Dashboard-Password.ps1,server/windows/Open-Dashboard.cmd dist/
           Copy-Item server/README.fa.md dist/
-      - name: Verify actual Windows service install, auth, restart and stop
+      - name: Build single self-contained Setup EXE
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/* -DestinationPath mahlin-payload.zip
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $setupSource=Join-Path $PWD 'server\windows\service\SetupHost.cs'
+          $manifest=Join-Path $PWD 'server\windows\service\SetupHost.manifest'
+          $payload=Join-Path $PWD 'mahlin-payload.zip'
+          $setupOutput=Join-Path $PWD 'MAHLIN-Setup.exe'
+          & $csc /nologo /target:winexe /platform:x64 /codepage:65001 /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/win32manifest:$manifest" "/resource:$payload,MAHLIN.Payload" "/out:$setupOutput" $setupSource
+          if ($LASTEXITCODE -ne 0) { throw "Single EXE compilation failed" }
+      - name: Verify actual Setup EXE install, auth, restart and stop
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
           try {
-            & .\dist\Install-Service.ps1
+            $setup=Start-Process -FilePath (Join-Path $PWD 'MAHLIN-Setup.exe') -ArgumentList '/quiet' -Wait -PassThru
+            if($setup.ExitCode -ne 0) {
+                $log=Join-Path $env:TEMP 'MAHLIN-Setup-error.txt'
+                if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log}
+                throw 'Setup EXE failed'
+            }
             $info=Get-CimInstance Win32_Service -Filter "Name='MAHLINServer'"
             if ($info.StartMode -ne 'Auto' -or $info.StartName -notmatch 'LocalService$' -or $info.State -ne 'Running') {throw 'Unexpected service configuration'}
             $data=Join-Path $env:ProgramData 'MAHLIN\Server'
@@ -58,12 +76,11 @@ jobs:
             Stop-Service -Name MAHLINServer
             if ((Get-Service MAHLINServer).Status -ne 'Stopped') {throw 'Service did not stop'}
           } finally {
-            & .\dist\Uninstall-Service.ps1
+            if(Get-Service -Name MAHLINServer -ErrorAction SilentlyContinue) {
+              & .\dist\Uninstall-Service.ps1
+            }
           }
-      - name: Archive tested service package
-        shell: pwsh
-        run: Compress-Archive -Path dist/* -DestinationPath MAHLIN-Server-2.8-Windows-Service.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: MAHLIN-Server-2.8-Windows-Service
-          path: MAHLIN-Server-2.8-Windows-Service.zip
+          name: MAHLIN-2.8-Setup
+          path: MAHLIN-Setup.exe

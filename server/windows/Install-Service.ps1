@@ -32,6 +32,9 @@ if (Test-Path -LiteralPath $program) {
 New-Item -ItemType Directory -Force $program | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'MAHLIN-Server') -Destination $program -Recurse
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'MAHLIN-Service.exe') -Destination $program
+foreach ($item in @('Uninstall-Service.ps1','Get-Dashboard-Password.ps1','Open-Dashboard.cmd','README.fa.md')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $item) -Destination $program
+}
 Set-Content -LiteralPath (Join-Path $program 'MAHLIN-managed-install.txt') -Value 'MAHLIN Service managed install'
 $bin = '"' + (Join-Path $program 'MAHLIN-Service.exe') + '"'
 New-Service -Name $service -BinaryPathName $bin -DisplayName 'MAHLIN Crypto AI Server' -Description 'Private Toobit paper-trading and web dashboard' -StartupType Automatic | Out-Null

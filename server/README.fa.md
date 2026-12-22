@@ -2,12 +2,11 @@
 این نسخه صرفاً حساب مجازی مستقل ایجاد می‌کند (۲۰۰ USDT مجازی). حساب، تاریخچه، پوزیشن‌ها و فایل امضای اندروید قبلی دست‌نخورده باقی می‌مانند. هیچ سفارش واقعی، کلید صرافی، یا تضمین سودی وجود ندارد.
 
 ## ویندوز ۱۱ — سرویس خودکار واقعی
-بسته Windows Service را از GitHub Actions (workflow: MAHLIN 2.8 Windows and web) پس از موفقیت ساخت دریافت و کامل استخراج کنید. در PowerShell (Run as administrator) وارد پوشه استخراج‌شده شوید و یک بار اجرا کنید:
-`powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Install-Service.ps1`
+فایل MAHLIN-Setup.exe را از GitHub Actions (workflow: MAHLIN 2.8 Windows and web) پس از موفقیت ساخت دریافت و اجرا کنید. درخواست UAC را تأیید کنید و نصب را شروع کنید. همه اجزای MAHLIN و Java همراه همین فایل هستند؛ Java جداگانه لازم نیست. برای به‌روزرسانی، همان Setup نسخه بعد را اجرا کنید و تأیید کنید؛ دفتر و رمز باقی می‌مانند.
 سرویس MAHLINServer با نوع Automatic و حساب کم‌دسترسی LocalService در Windows Service Control Manager نصب می‌شود و حتی قبل از ورود به ویندوز اجرا خواهد شد. در خرابی پردازه سرویس تلاش مجدد می‌کند. مرورگر لازم نیست باز بماند. برای باز کردن پنل Open-Dashboard.cmd را اجرا کنید یا http://127.0.0.1:8787 را در مرورگر بزنید.
 نام کاربری mahlin است. رمز تصادفی اختصاصی را با Get-Dashboard-Password.ps1 (در PowerShell مدیر) بخوانید:
 `%ProgramData%\MAHLIN\Server\dashboard-password.txt`
-رمز را به اشتراک نگذارید. دفتر در همان پوشه، فایل ledger.json است؛ فقط SYSTEM، Administrators و LocalService حق دسترسی دارند. برای پشتیبان‌گیری، سرویس را با Stop-Service MAHLINServer موقتاً متوقف و از پوشه نسخه خصوصی تهیه کنید؛ سپس Start-Service MAHLINServer. برای حذف سرویس Uninstall-Service.ps1 را از PowerShell مدیر اجرا کنید؛ داده و رمز حفظ می‌شود. در نصب جدید سرویس، این داده‌ها دوباره استفاده می‌شوند. اگر نسخه قابل حمل قبلی را اجرا کرده‌اید ابتدا آن را ببندید؛ دفتر آن در LocalAppData جداگانه می‌ماند و خودکار منتقل نمی‌شود.
+رمز را به اشتراک نگذارید. دفتر در همان پوشه، فایل ledger.json است؛ فقط SYSTEM، Administrators و LocalService حق دسترسی دارند. برای پشتیبان‌گیری، سرویس را با Stop-Service MAHLINServer موقتاً متوقف و از پوشه نسخه خصوصی تهیه کنید؛ سپس Start-Service MAHLINServer. برای حذف سرویس، دستور `"C:\Program Files\MAHLIN Server\MAHLIN-Setup.exe" /uninstall` را از Command Prompt با دسترسی مدیر اجرا کنید؛ داده و رمز حفظ می‌شود. در نصب جدید سرویس، این داده‌ها دوباره استفاده می‌شوند. اگر نسخه قابل حمل قبلی را اجرا کرده‌اید ابتدا آن را ببندید؛ دفتر آن در LocalAppData جداگانه می‌ماند و خودکار منتقل نمی‌شود.
 Sleep را غیرفعال کنید و برای راه‌اندازی مجدد پس از قطعی برق، تنظیم بازیابی برق BIOS را بررسی کنید. خاموش بودن سیستم یا قطع اینترنت مانع پایش بازار خواهد شد.
 
 ## گوشی یا مرورگر خارج از سیستم
