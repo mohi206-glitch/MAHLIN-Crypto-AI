@@ -58,10 +58,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .emergency-strip{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#271c30;border:1px solid #74455c;padding:12px 16px;border-radius:12px}
 .position-card{border-right:4px solid #45dfb3}.position-card.futures{border-right-color:#ffd078}
 @media(max-width:600px){.wallets{grid-template-columns:1fr}.wallet-values strong{font-size:17px}.emergency-strip{padding:10px}}
+#shadowPanel{border-top:3px solid #bca7ff}.lab-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}.lab-controls label{flex:1;min-width:110px}.lab-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.lab-card{background:#0d1829;border:1px solid #34445d;border-radius:12px;padding:12px;min-width:0}.lab-card strong{display:block;color:#bca7ff;font-size:20px;overflow-wrap:anywhere}.lab-table td:first-child{direction:ltr;white-space:nowrap}.lab-table tr.adaptive{background:#242241}.lab-table .rank{color:#bca7ff}.osc-box{margin-top:7px}.osc-box canvas{height:150px}.small-legend{display:flex;gap:10px;flex-wrap:wrap;direction:ltr;font-size:12px}.lab-detail{border:1px solid #3d4d67;background:#101b2c;padding:12px;border-radius:12px;margin-top:12px;white-space:pre-line}.lab-btns{display:flex;gap:7px;flex-wrap:wrap}.lab-toggle{min-width:140px}.lab-controls input[type=checkbox]{width:auto}.lab-title{color:#cfbcff}@media(max-width:600px){.lab-cards{grid-template-columns:1fr 1fr}.lab-card strong{font-size:17px}.lab-toggle{flex:1;min-width:120px}.lab-controls{gap:7px}.lab-controls label{min-width:100px}}
 </style>
 </head>
 <body><main>
-<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 3.1.0 PRO • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
+<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 3.2.0 PRO • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
 <div class="notice">فقط معاملات مجازی؛ حساب این سرور مستقل از دفتر معاملات محلی گوشی است. هدف مدل تضمین سود نیست.</div>
 <div class="grid">
   <div class="panel"><div class="muted">موجودی آزاد (USDT)</div><div class="metric" id="cash">—</div></div>
@@ -76,6 +77,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <div class="emergency-strip"><div><strong id="emergencyStatus">توقف اضطراری</strong><p class="muted">قطع فوری ورود جدید؛ پایش و خروج پوزیشن‌ها ادامه دارد.</p></div><button class="stop" id="emergencyButton" disabled>توقف هر دو ربات</button></div>
 <nav id="nav" aria-label="بخش‌های پنل"></nav>
 <div id="feedback" role="status"></div>
+<section id="shadowPanel" class="panel" hidden>
+  <h2 class="lab-title">آزمایشگاه راهبردها | Shadow Trading</h2>
+  <p class="muted">کاملاً جدا از حساب اصلی دمو؛ هر راهبرد ۱۰۰ تتر فرضی دارد. نمادهای آزمایش BTC، ETH و SOL هستند. پس از راه‌اندازی مجدد، ورود سایه‌ای خاموش است؛ پایش پوزیشن‌های قبلی ادامه دارد.</p>
+  <div class="lab-cards"><div class="lab-card"><span class="muted">اسپات</span><strong id="labSpotState">—</strong><button class="lab-toggle" id="labSpot" disabled>شروع اسپات</button></div><div class="lab-card"><span class="muted">فیوچرز</span><strong id="labFuturesState">—</strong><button class="lab-toggle" id="labFutures" disabled>شروع فیوچرز</button></div><div class="lab-card"><span class="muted">انتخاب پویای سایه‌ای</span><strong id="labQualified">WAIT</strong><span id="labSample" class="muted">۲۰ معامله هم‌رژیم، ۳ نماد، امید مثبت پس از تنش هزینه</span></div></div>
+  <div class="lab-controls"><label>بازار<select id="labMarket"><option>SPOT</option><option>FUTURES</option></select></label><label>بازه<select id="labFrame"><option value="1h">۱ ساعت</option><option value="4h">۴ ساعت (فیوچرز)</option></select></label><label>رتبه‌بندی بر اساس رژیم<select id="labRegime"><option value="ALL">همه • مقایسه کلی</option><option value="UP">روند صعودی</option><option value="DOWN">روند نزولی</option><option value="RANGE">رنج</option><option value="VOLATILE">نوسان شدید</option><option value="TRANSITION">گذار</option></select></label><button id="labRefresh">تازه‌سازی</button></div>
+  <div id="labStatus" class="status muted" role="status">در انتظار دریافت وضعیت</div>
+  <p class="muted">رتبه بر اساس خالص پس از تنش هزینه منهای نصف افت معاملات بسته در حداکثر ۱۰۰ معامله اخیر است. تأیید آماری صرفاً برای انتخاب در آزمایشگاه است؛ هیچ راهبردی به ربات اصلی منتقل نمی‌شود.</p>
+  <div class="tablewrap"><table class="lab-table"><thead><tr><th>راهبرد / مدیریت</th><th>ارزش حساب</th><th>باز</th><th>ورود / رد</th><th>بسته در نمونه</th><th>خالص تنش</th><th>افت٪</th><th>ضریب سود</th><th>امتیاز</th><th>وضعیت صلاحیت</th><th>آخرین تصمیم</th></tr></thead><tbody id="labRows"></tbody></table></div>
+  <div class="lab-detail" id="labDetail">برای مشاهده پوزیشن‌ها و نتیجه‌های اخیر، نام راهبرد را انتخاب کنید.</div>
+</section>
 <section id="markets" class="panel" hidden>
 <div class="line"><h2 id="marketTitle">بازار توبیت</h2><label>جست‌وجوی نماد<input dir="ltr" id="query" placeholder="BTC"></label>
 <label>مرتب‌سازی<select id="sort"><option value="volume">حجم بیشتر</option><option value="up">بیشترین رشد</option><option value="down">بیشترین افت</option><option value="name">نام نماد</option></select></label>
@@ -104,13 +115,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <p id="scanHelp" class="muted"></p><progress id="progress" max="15" hidden style="width:100%"></progress><p id="phase" role="status" class="good"></p><p role="status" class="warning" id="actionMessage"></p></section>
   <section class="panel"><h2>پایش بازار</h2><div id="scanInfo" class="muted">—</div><div id="quoteInfo" class="muted">—</div><p id="riskBlock" class="warning"></p><p id="health" class="muted"></p><details><summary>رویدادهای کنترل ربات</summary><div id="events" class="muted"></div></details></section>
 </aside><div class="stack">
-  <section class="panel"><h2>تحلیل تکنیکال</h2><div class="line"><label>بازار نمودار<select id="chartMarket"><option>SPOT</option><option>FUTURES</option></select></label><label>تعداد کندل<select id="zoom"><option>100</option><option>60</option><option>30</option></select></label><label><input type="checkbox" id="overlay" checked> خطوط شاخص‌ها</label></div><div class="chartform">
+  <section class="panel"><h2>تحلیل تکنیکال</h2><div class="line"><label>بازار نمودار<select id="chartMarket"><option>SPOT</option><option>FUTURES</option></select></label><label>تعداد کندل<select id="zoom"><option>100</option><option>60</option><option>30</option></select></label><label><input type="checkbox" id="overlay" checked> EMA و بولینگر</label><label><input type="checkbox" id="cloud" checked> ابر ایچیموکو</label></div><div class="chartform">
     <label>نماد <input id="symbol" value="BTCUSDT" maxlength="28" dir="ltr"></label>
     <label>بازه <select id="frame"><option>1h</option><option>15m</option><option>4h</option><option>1d</option><option>1w</option></select></label><button id="analyze" class="primary">تحلیل</button>
   </div><div class="muted" id="chartStatus">برای نمایش نمودار، «تحلیل» را بزنید.</div>
   <div class="chart-box"><canvas id="chart" aria-label="نمودار کندل قیمت، میانگین متحرک، باند بولینگر و حجم"></canvas></div>
   <div class="muted" style="direction:ltr;text-align:left"><span class="good">EMA20</span> &nbsp; <span class="warning">EMA50</span> &nbsp; <span style="color:#9aa9ff">Bollinger 20</span> &nbsp; | Volume</div>
-  <div id="ohlc"></div><div id="signal">برای مشاهده سناریو، نماد و بازه را انتخاب کنید.</div><div class="indicators" id="indicators"></div><p class="muted" style="margin-top:12px">ADX قدرت روند است، نه جهت. VWAP و OBV بر پایه ۲۰ کندل بسته؛ Stoch RSI خام ۱۴ کندلی. ADX فیلتر روند است؛ سه شاخص دیگر برای مشاهده تحلیلی هستند.</p>
+  <div class="chart-box osc-box"><canvas id="oscChart" aria-label="RSI 14 و استوکاستیک کلاسیک 14,3,3"></canvas></div><div class="small-legend"><span style="color:#67d8ff">RSI 14</span><span style="color:#45dfb3">Stoch %K</span><span style="color:#ffd078">Stoch %D</span><span style="color:#bca7ff">Ichimoku 9/26/52/26</span></div><div id="ohlc"></div><div id="signal">برای مشاهده سناریو، نماد و بازه را انتخاب کنید.</div><div class="indicators" id="indicators"></div><p class="muted" style="margin-top:12px">ADX قدرت روند است، نه جهت. VWAP و OBV بر پایه ۲۰ کندل بسته؛ Stoch RSI خام ۱۴ کندلی. ADX فیلتر روند است؛ سه شاخص دیگر برای مشاهده تحلیلی هستند.</p>
   </section>
   <details class="panel" id="replay"><summary>بک‌تست کندل‌های بسته‌شده</summary><p id="back">ابتدا تحلیل را اجرا کنید.</p><p class="muted">بازپخش قواعد پایه با خروج پله‌ای و سرمایه مجازی ۱۰۰ تتر برای بازار انتخابی. تأمین مالی تاریخی، بررسی دفتر سفارش و تأیید چندبازه‌ای زنده در این بازپخش پایه لحاظ نمی‌شوند.</p></details>
   <section class="panel" id="manual"><h2>معامله دستی دمو</h2><p class="muted">سیگنال یک‌ساعته از کندل‌های بازار انتخابی و بررسی چندبازه‌ای محاسبه می‌شود. قیمت اجرا از بازار انتخابی است.</p>
@@ -161,7 +172,7 @@ function syncControls(a,s){
  }
 }
 function render(m){
- last=m;extras(m);const s=m.state[selectedBot.toLowerCase()],a=m.state.account,engine=m.engines[selectedBot];syncControls(s,s);value('cash',a.cash);value('equity',m.equity);value('realized',m.realized,true);value('riskOpen',m.openRisk);
+ last=m;extras(m);if(page===10&&labData)renderLab();const s=m.state[selectedBot.toLowerCase()],a=m.state.account,engine=m.engines[selectedBot];syncControls(s,s);value('cash',a.cash);value('equity',m.equity);value('realized',m.realized,true);value('riskOpen',m.openRisk);
  $('connection').textContent='متصل • '+new Date(m.now).toLocaleTimeString('fa-IR');$('connection').className='badge';
  $('robotStatus').textContent=(s.auto&&m.now<s.autoUntil?'ورود خودکار روشن • '+s.autoMarket:s.manualRemaining?'اسکن دستی در حال اجرا':'ورود خودکار خاموش')+(s.auto&&s.autoUntil<9e15?' | تا '+date(s.autoUntil):'');
  $('scanInfo').textContent='بازارهای بررسی‌شده: '+s.scanned+' | تعداد بازارهای فعال: '+s.total+' | خطا: '+s.failures+' | '+s.scanStatus+' | '+date(s.lastScan)+' '+engine.error;
@@ -223,26 +234,39 @@ function draw(){
  if(!chartData)return;const c=$('chart'),r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=Math.round(r.width*d);c.height=Math.round(r.height*d);const ctx=c.getContext('2d');ctx.scale(d,d);
  const b=chartData.bars.slice(-Number($('zoom').value)),W=r.width,H=r.height,L=8,R=68,T=10,B=H-72, step=(W-L-R)/b.length;
  if(step<=0)return;
- const lo=Math.min(...b.map(k=>Math.min(k.l,k.lower??k.l))),hi=Math.max(...b.map(k=>Math.max(k.h,k.upper??k.h))),span=hi-lo||hi*.01||1;
+ const range=b.flatMap(k=>[k.h,k.l,...($('overlay').checked?[k.upper,k.lower,k.e20,k.e50]:[]),...($('cloud').checked?[k.spanA,k.spanB,k.tenkan,k.kijun]:[])]).filter(Number.isFinite);
+ const lo=Math.min(...range),hi=Math.max(...range),span=hi-lo||hi*.01||1;
  const y=v=>T+(hi-v)/span*(B-T),x=i=>L+(i+.5)*step;
  ctx.font='10px Arial';ctx.textAlign='left';ctx.textBaseline='middle';
  for(let i=0;i<5;i++){let v=hi-span*i/4,yy=y(v);ctx.strokeStyle='#2a3b42';ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(W-R,yy);ctx.stroke();ctx.fillStyle='#b6c7cc';ctx.fillText(Number(v.toPrecision(5)).toString(),W-R+4,yy)}
+ if($('cloud').checked){
+  for(let i=1;i<b.length;i++){let p=b[i-1],q=b[i];if([p.spanA,p.spanB,q.spanA,q.spanB].every(Number.isFinite)){ctx.fillStyle=q.spanA>=q.spanB?'#45dfb32c':'#ff91a42c';ctx.beginPath();ctx.moveTo(x(i-1),y(p.spanA));ctx.lineTo(x(i),y(q.spanA));ctx.lineTo(x(i),y(q.spanB));ctx.lineTo(x(i-1),y(p.spanB));ctx.closePath();ctx.fill()}}
+  for(const [key,color] of [['tenkan','#79baff'],['kijun','#c8a9ff'],['spanA','#45dfb3'],['spanB','#ff91a4']]){ctx.strokeStyle=color;ctx.beginPath();let fresh=true;b.forEach((v,i)=>{if(!Number.isFinite(v[key])){fresh=true;return}if(fresh){ctx.moveTo(x(i),y(v[key]));fresh=false}else ctx.lineTo(x(i),y(v[key]))});ctx.stroke()}
+ }
  const maxVol=Math.max(1,...b.map(k=>k.v));
  b.forEach((k,i)=>{ctx.strokeStyle=ctx.fillStyle=k.c>=k.o?'#53d8bc':'#ff8793';ctx.beginPath();ctx.moveTo(x(i),y(k.h));ctx.lineTo(x(i),y(k.l));ctx.stroke();ctx.fillRect(x(i)-step*.3,Math.min(y(k.o),y(k.c)),Math.max(1,step*.6),Math.max(1,Math.abs(y(k.o)-y(k.c))));ctx.globalAlpha=.6;ctx.fillRect(x(i)-step*.3,H-20-40*k.v/maxVol,Math.max(1,step*.6),40*k.v/maxVol);ctx.globalAlpha=1});
  if($('overlay').checked)for(let [key,color] of [['e20','#53d8bc'],['e50','#f2c16b'],['upper','#9aa9ff'],['lower','#9aa9ff']]){
   ctx.strokeStyle=color;ctx.lineWidth=1.2;ctx.beginPath();let fresh=true;b.forEach((k,i)=>{if(k[key]==null){fresh=true;return}if(fresh){ctx.moveTo(x(i),y(k[key]));fresh=false}else ctx.lineTo(x(i),y(k[key]))});ctx.stroke()
  }
  ctx.fillStyle='#a1b5bb';ctx.textAlign='center';for(let i of [0,Math.floor(b.length/2),b.length-1])ctx.fillText(new Date(b[i].t).toLocaleDateString('en-GB',{month:'short',day:'numeric'}),Math.max(23,Math.min(W-R-23,x(i))),H-8)
+ drawOsc(b);
+}
+function drawOsc(b){
+ const c=$('oscChart'),r=c.getBoundingClientRect();if(r.width<80||!b.length)return;
+ const d=devicePixelRatio||1;c.width=Math.round(r.width*d);c.height=Math.round(r.height*d);const ctx=c.getContext('2d');ctx.scale(d,d);
+ const W=r.width,H=r.height,L=8,R=68,T=10,B=H-15,x=i=>L+(i+.5)*(W-L-R)/b.length,y=v=>T+(100-v)/100*(B-T);
+ ctx.font='10px Arial';ctx.textAlign='left';for(const level of [0,20,30,50,70,80,100]){const yy=y(level);ctx.strokeStyle=level===50?'#516079':'#2a3b42';ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(W-R,yy);ctx.stroke();ctx.fillStyle='#b6c7cc';ctx.fillText(String(level),W-R+5,yy+3)}
+ for(const [key,color] of [['rsi','#67d8ff'],['slowK','#45dfb3'],['slowD','#ffd078']]){ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.beginPath();let fresh=true;b.forEach((v,i)=>{if(!Number.isFinite(v[key])){fresh=true;return}if(fresh){ctx.moveTo(x(i),y(v[key]));fresh=false}else ctx.lineTo(x(i),y(v[key]))});ctx.stroke()}
 }
 async function analyze(){
- if($('analyze').disabled)return;$('analyze').disabled=true;$('chartStatus').textContent='در حال دریافت کندل‌های بسته‌شده…';chartData=null;$('signal').textContent=$('back').textContent=$('ohlc').textContent='';$('indicators').replaceChildren();const ctx=$('chart').getContext('2d');ctx.clearRect(0,0,$('chart').width,$('chart').height);
+ if($('analyze').disabled)return;$('analyze').disabled=true;$('chartStatus').textContent='در حال دریافت کندل‌های بسته‌شده…';chartData=null;$('signal').textContent=$('back').textContent=$('ohlc').textContent='';$('indicators').replaceChildren();const ctx=$('chart').getContext('2d');ctx.clearRect(0,0,$('chart').width,$('chart').height);$('oscChart').getContext('2d').clearRect(0,0,$('oscChart').width,$('oscChart').height);
  try{chartData=await api('/api/analysis?symbol='+encodeURIComponent($('symbol').value.trim())+'&frame='+encodeURIComponent($('frame').value)+'&market='+$('chartMarket').value);describe(chartData);
  $('chartStatus').textContent=chartData.symbol+' • '+chartData.market+' • '+chartData.frame+' • آخرین کندل '+date(chartData.time);
- const metrics=[['قیمت بسته','close'],['EMA 20','ema20'],['EMA 50','ema50'],['RSI 14','rsi'],['MACD','macd'],['Signal 9','signal'],['Bollinger upper','upper'],['Bollinger lower','lower'],['ATR 14','atr'],['ADX 14','adx'],['VWAP 20','vwap20'],['OBV Δ20','obvDelta20'],['Stoch RSI 14','stochRsi'],['حجم نسبی','volumeRatio'],['حمایت','support'],['مقاومت','resistance']];
+ const metrics=[['قیمت بسته','close'],['EMA 20','ema20'],['EMA 50','ema50'],['RSI 14','rsi'],['MACD','macd'],['Signal 9','signal'],['Bollinger upper','upper'],['Bollinger lower','lower'],['ATR 14','atr'],['ADX 14','adx'],['VWAP 20','vwap20'],['OBV Δ20','obvDelta20'],['Stoch RSI 14','stochRsi'],['Tenkan 9','tenkan'],['Kijun 26','kijun'],['Senkou A','spanA'],['Senkou B','spanB'],['Stoch %K','slowK'],['Stoch %D','slowD'],['حجم نسبی','volumeRatio'],['حمایت','support'],['مقاومت','resistance']];
  for(const [label,key] of metrics){let div=document.createElement('div'),sp=document.createElement('span'),strong=document.createElement('strong');sp.className='muted';sp.textContent=label;strong.textContent=fmt(chartData[key]);div.append(sp,strong);$('indicators').append(div)}draw()
  }catch(e){$('chartStatus').textContent='داده معتبر در دسترس نیست: '+e.message}finally{$('analyze').disabled=false}
 }
-const tabs=['نمای کلی','بازار','منتخب‌ها','تحلیل','معامله دستی','ربات و اسکن','پوزیشن‌ها','گزارش','هشدارها','تبدیل'];
+const tabs=['نمای کلی','بازار','منتخب‌ها','تحلیل','معامله دستی','ربات و اسکن','پوزیشن‌ها','گزارش','هشدارها','تبدیل','آزمایشگاه سایه'];
 let page=0,prices=[],stamp=0,marketError='',watch=[],tabRows=[],preview=null,loading=false,settingsReady=false;
 const sections=[...document.querySelectorAll('#layout section')],aside=document.querySelector('aside'),right=$('manual').parentElement;
 function button(label,click){let b=document.createElement('button');b.textContent=label;b.onclick=click;return b}
@@ -250,12 +274,12 @@ tabs.forEach((t,i)=>$('nav').append(button(t,()=>go(i))));
 function go(i){
  page=i;$('feedback').textContent='';
  Array.from($('nav').children).forEach((b,k)=>b.className=i===k?'sel':'');
- for(const [id,visible] of Object.entries({markets:i===1||i===2,report:i===7,notifications:i===8,tabdeal:i===9,layout:[0,3,4,5,6,7].includes(i)}))$(id).hidden=!visible;
+ for(const [id,visible] of Object.entries({markets:i===1||i===2,report:i===7,notifications:i===8,tabdeal:i===9,shadowPanel:i===10,layout:[0,3,4,5,6,7].includes(i)}))$(id).hidden=!visible;
  aside.hidden=![0,5].includes(i);$('layout').style.gridTemplateColumns=aside.hidden?'minmax(0,1fr)':'';
  sections.forEach((el,k)=>el.hidden=![[0,5],[0,5],[0,3],[4],[0,5],[0,6],[0,6,7]][k].includes(i));
  $('replay').hidden=i!==3;
  if(i===1||i===2){showPrices();fetchPrices()}
- if(i===9&&!tabRows.length)loadTab();
+ if(i===9&&!tabRows.length)loadTab();if(i===10)fetchLab();
  if(i===3&&!chartData)analyze();requestAnimationFrame(draw);
 }
 function detail(sym,mkt){
@@ -310,11 +334,11 @@ $('tabQuery').oninput=filterTab;
 $('tabPrice').onclick=async()=>{let sym=$('tabList').value;if(!sym)return loadTab();try{let t=await api('/api/tabdeal?'+encodeURIComponent(sym));$('tabResult').textContent=sym+' • '+t.price+' • '+date(t.time)}catch(e){$('tabResult').textContent=e.message}};
 function summary(p){return p.side+' • '+p.reason+'\n'+(p.candleEvidence||'')+(p.side==='WAIT'?'':'\nمحدوده '+fmt(p.low)+' تا '+fmt(p.high)+' | حد ضرر '+fmt(p.stop)+' | هدف سناریو '+fmt(p.target)+' | اهرم '+p.leverage+'×')}
 function describe(d){
- $('signal').textContent=summary(d.plan)+'\nنشانه‌های ضعف: '+d.risk+' از ۷ • '+(d.reasons||'موردی ثبت نشد');
+ $('signal').textContent=summary(d.plan)+'\nرژیم: '+(d.regime||'—')+' | '+Object.entries(d.directions||{}).map(([k,v])=>k+': '+v).join(' • ')+'\nنشانه‌های ضعف: '+d.risk+' از ۷ • '+(d.reasons||'موردی ثبت نشد');
  const t=d.backtest;$('back').textContent=t?[d.symbol,d.market,d.frame,t.bars+' کندل',t.signals+' سیگنال',t.entries+' ورود',t.exits+' خروج','خالص '+fmt(t.net)+' USDT','بیشترین افت '+fmt(t.drawdown)+'%','برد معاملات بسته '+fmt(t.winRate)+'%','میانگین خالص '+fmt(t.expectancy),'ضریب سود '+fmt(t.profitFactor),'رد شده '+t.rejected].join(' • '):'کندل کافی موجود نیست';
  if(t&&d.fixed)$('back').textContent='خروج پله‌ای • '+$('back').textContent+' | خروج ثابت • خالص '+fmt(d.fixed.net)+' USDT • افت '+fmt(d.fixed.drawdown)+'٪ • بدون فاندینگ تاریخی';
 }
-$('zoom').onchange=$('overlay').onchange=draw;
+$('zoom').onchange=$('overlay').onchange=$('cloud').onchange=draw;
 $('chart').onpointermove=e=>{if(!chartData)return;let b=chartData.bars.slice(-Number($('zoom').value)),w=$('chart').clientWidth,k=b[Math.max(0,Math.min(b.length-1,Math.floor((e.offsetX-8)*b.length/(w-76))))];if(k)$('ohlc').textContent=date(k.t)+'  O '+fmt(k.o)+'  H '+fmt(k.h)+'  L '+fmt(k.l)+'  C '+fmt(k.c)+'  V '+fmt(k.v)};
 let sequence=0;
 function invalidate(){sequence++;preview=null;$('execute').disabled=true;$('preview').textContent='برای این تنظیمات سیگنال را بررسی کنید.';$('ml').disabled=$('mm').value==='SPOT'}
@@ -340,6 +364,36 @@ $('csv').onclick=()=>{
  let lines=[fields.join(','),...last.state.account.history.map(p=>fields.map(k=>{let v=p[k]??'';if(typeof v==='string'&&/^[=+@-]/.test(v))v="'"+v;return '"'+String(v).replaceAll('"','""')+'"'}).join(','))];
  let a=document.createElement('a');a.download='MAHLIN-history.csv';a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 };
+let labData=null,labLoading=false,labBusy=false,labSelected='';
+const labNames={BASE:'پایه ۳.۱',I:'ایچیموکو',B:'بولینگر',R:'RSI',S:'استوکاستیک',ALL:'هر چهار',BASE_IBS:'پایه + I+B+S',B_REV:'بازگشت بولینگر',S_REV:'بازگشت استوکاستیک',IS:'ایچیموکو + استوکاستیک',IB:'ایچیموکو + بولینگر',ADAPTIVE:'انتخاب پویا'};
+const labRegimes={UP:'روند صعودی',DOWN:'روند نزولی',RANGE:'رنج',VOLATILE:'نوسان شدید',TRANSITION:'گذار'};
+function labName(p){return (labNames[p.id.replace(/_[14]H$/,'')]||p.id)+' • '+p.frame+(p.adaptive?' • وابسته به انتخاب':p.managed?' • پله‌ای':' • ساده')}
+function labScore(p){const r=$('labRegime').value;return r==='ALL'?p.score:p.regimes[r]}
+function renderLab(){
+ if(!labData)return;
+ for(const [m,id] of [['SPOT','Spot'],['FUTURES','Futures']]){
+  const l=labData[m];$('lab'+id+'State').textContent=l.enabled?'فعال':'خاموش';
+  const b=$('lab'+id);b.textContent=(l.enabled?'توقف ':'شروع ')+(m==='SPOT'?'اسپات':'فیوچرز');b.className=l.enabled?'stop lab-toggle':'primary lab-toggle';b.disabled=!labData.available||labBusy||(!l.enabled&&!!last?.emergency);
+ }
+ const market=$('labMarket').value,lab=labData[market],frame=$('labFrame').value,regime=$('labRegime').value;
+ const profiles=lab.profiles.filter(p=>p.frame===frame).sort((a,b)=>Number(labScore(b).qualified)-Number(labScore(a).qualified)||labScore(b).value-labScore(a).value);
+ const adaptive=profiles.find(p=>p.adaptive);$('labQualified').textContent=adaptive?.chosen||'WAIT';
+ $('labStatus').textContent=(labData.error||lab.error||lab.status)+' | آخرین بررسی '+date(lab.lastCycle)+' | خطا '+lab.failures+' | '+labData.symbols.join('، ');
+ const body=$('labRows');body.replaceChildren();
+ for(const p of profiles){const score=labScore(p),btn=button(labName(p),()=>{labSelected=p.id;renderLab()});
+  row(body,[btn,fmt(p.equity),p.open,p.entries+' / '+p.rejects,score.trades,fmt(score.stress),fmt(score.drawdown),fmt(score.profitFactor),fmt(score.value),score.qualified&&!p.adaptive?(regime==='ALL'?'واجد معیار کلی؛ بدون مجوز':'واجد شرط هم‌رژیم در سایه'):score.uncertain?'داده ناقص':'WAIT / ناکافی',p.last+(p.adaptive?' • '+p.chosen:'')]);
+  const tr=body.lastChild;if(p.adaptive)tr.classList.add('adaptive');tr.children[5].className=score.stress<0?'bad':score.stress>0?'good':'muted';tr.children[9].className=score.qualified&&!p.adaptive?'good':'warning';
+ }
+ if(!profiles.length)empty(body,11,'راهبردی در این بازه وجود ندارد. بازه ۴ ساعته فقط برای فیوچرز است.');
+ const p=profiles.find(p=>p.id===labSelected)||adaptive||profiles[0];
+ $('labDetail').textContent=p?labName(p)+'\nآخرین تصمیم: '+p.last+' • '+(labRegimes[p.regime]||'—')+' • '+(p.symbol||'—')+' • '+date(p.at)+'\nخروج‌های کامل: '+p.closed+' | سیگنال '+p.signals+' | WAIT '+p.waits+' | بیشترین افت کل مدل '+fmt(p.maxDd)+'٪\n'+'پوزیشن‌ باز: '+(p.positions.map(o=>o.symbol+' '+o.side+' • مارجین '+fmt(o.margin)+' • ورود '+fmt(o.entry)+' • خالص '+fmt(o.net)+(o.stale?' • قیمت کهنه':'')).join('\n')||'ندارد')+'\n'+'نتایج اخیر: '+(p.recent.map(t=>t.symbol+' '+date(t.closed)+' • خالص '+fmt(t.net)+' • تنش '+fmt(t.stress)+(t.uncertain?' • برآورد ناقص':'')).join('\n')||'هنوز معامله بسته‌ای ندارد'):'راهبردی انتخاب نشده است.';
+}
+async function fetchLab(){if(labLoading||labBusy)return;labLoading=true;try{const data=await api('/api/shadow');if(!labBusy){labData=data;renderLab()}}catch(e){$('labStatus').textContent='خطای دریافت آزمایشگاه: '+e.message;for(const id of ['labSpot','labFutures'])$(id).disabled=true}finally{labLoading=false}}
+async function toggleLab(market){if(!labData||labBusy)return;const enabled=!labData[market].enabled;if(!confirm(enabled?'شروع آزمایش زنده مجازی؛ بدون تغییر حساب اصلی؟':'توقف ورود جدید سایه‌ای؛ خروج مدیریت‌شده ادامه دارد؟'))return;
+ labBusy=true;renderLab();let error='';try{await post('shadow',{market,enabled});labData=await api('/api/shadow')}catch(e){error=e.message}finally{labBusy=false;renderLab();if(error)$('labStatus').textContent=error}}
+$('labSpot').onclick=()=>toggleLab('SPOT');$('labFutures').onclick=()=>toggleLab('FUTURES');$('labRefresh').onclick=fetchLab;
+$('labMarket').onchange=()=>{labSelected='';if($('labMarket').value==='SPOT')$('labFrame').value='1h';renderLab()};$('labRegime').onchange=$('labFrame').onchange=()=>{labSelected='';renderLab()};
+setInterval(()=>{if(page===10)fetchLab()},5000);
 go(0);
 
 $('analyze').onclick=analyze;window.addEventListener('resize',draw);async function pollState(){if(!busy)await refresh();setTimeout(pollState,last?.state.manualRemaining?2000:5000)}pollState();

@@ -10,6 +10,7 @@ final class ServerEngine implements AutoCloseable {
         default List<String> universe(String market)throws Exception{return universe();}
         PaperSignal.Plan plan(String symbol,String market,int leverage) throws Exception;
         PaperMarket.Price quote(String symbol,String market) throws Exception;
+        default Indicators.Result technical(String symbol,String market,String frame)throws Exception{throw new UnsupportedOperationException("Technical feed unavailable");}
     }
     static final class Live implements Feed {
         public List<String> universe() throws Exception {return SpotScan.universe();}
@@ -18,6 +19,7 @@ final class ServerEngine implements AutoCloseable {
         }
         public PaperSignal.Plan plan(String symbol,String market,int leverage) throws Exception {return SpotScan.analyze(symbol,market,leverage);}
         public PaperMarket.Price quote(String symbol,String market) throws Exception {return PaperMarket.quote(symbol,market);}
+        public Indicators.Result technical(String symbol,String market,String frame)throws Exception{return Market.technical(SpotScan.instrument(symbol,market),frame);}
     }
     final ServerStore store;
     final Feed feed;
@@ -29,9 +31,11 @@ final class ServerEngine implements AutoCloseable {
     Runner runner(String market){
         return switch(market){case "SPOT"->spot;case "FUTURES"->futures;default->throw new IllegalArgumentException("بازار نامعتبر");};
     }
-    ServerEngine(ServerStore s,Feed f){store=s;feed=f;desk=new ServerDesk(this);}
+    ServerEngine(ServerStore s,Feed f){store=s;feed=f;desk=new ServerDesk(this);shadow=new ServerShadow(s,f);}
     final ServerDesk desk;
+    final ServerShadow shadow;
     void launch(){
+        shadow.launch();
         workers.scheduleWithFixedDelay(desk::poll,0,30,TimeUnit.SECONDS);
         workers.scheduleWithFixedDelay(this::markSafely,0,5,TimeUnit.SECONDS);
         workers.scheduleWithFixedDelay(spot::scanSafely,0,3,TimeUnit.SECONDS);
@@ -79,7 +83,7 @@ final class ServerEngine implements AutoCloseable {
             PaperLedger.rollDay(s.account,t);s.lastQuote=t;s.quoteStatus=status;return null;});
     }
     void emergency(boolean enabled){
-        store.transact(s->{s.account.emergency=enabled;s.event(enabled?"EMERGENCY":"RESUME","ALL");if(enabled)for(var b:List.of(s.spot,s.futures)){b.auto=false;b.manualRemaining=0;b.generation++;b.scanStatus="توقف اضطراری؛ پایش پوزیشن ادامه دارد";}return null;});
+        store.transact(s->{s.account.emergency=enabled;s.event(enabled?"EMERGENCY":"RESUME","ALL");if(enabled)for(var b:List.of(s.spot,s.futures)){b.auto=false;b.manualRemaining=0;b.generation++;b.scanStatus="توقف اضطراری؛ پایش پوزیشن ادامه دارد";}return null;});if(enabled)shadow.pauseAll();
     }
     void configure(String market,int lev,double margin,double risk,boolean confirm,boolean managed,int hours,boolean auto){
         configure(market,lev,margin,risk,confirm,managed,hours,auto,false);
@@ -210,6 +214,6 @@ final class ServerEngine implements AutoCloseable {
         PaperMarket.Price price=feed.quote(p.symbol,p.market);
         store.transact(s->{var out=PaperLedger.close(s.account,id,price,"خروج دستی",System.currentTimeMillis());s.event("CLOSE",id);return out;});
     }
-    @Override public void close(){workers.shutdownNow();analysts.shutdownNow();}
+    @Override public void close(){shadow.close();workers.shutdownNow();analysts.shutdownNow();}
 }
 

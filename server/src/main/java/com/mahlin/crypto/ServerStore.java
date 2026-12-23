@@ -100,6 +100,7 @@ final class ServerStore implements AutoCloseable {
                 !Double.isFinite(p.lastPrice)||p.lastPrice<=0||!Double.isFinite(p.margin)||p.margin<=0||!Double.isFinite(p.stop)||p.stop<=0||!Double.isFinite(p.target)||p.target<=0||!Double.isFinite(p.funding)||!Double.isFinite(p.openFee)||p.openFee<0||!Set.of("SPOT","FUTURES").contains(p.market)||!Set.of("LONG","SHORT").contains(p.side))
                 throw new IOException("Invalid position");
     }
+    Path directory(){return file.getParent();}
     private static State copy(State s){return JSON.fromJson(JSON.toJson(s),State.class);}
     synchronized State snapshot(){return copy(state);}
     synchronized <T> T transact(Function<State,T> operation) {

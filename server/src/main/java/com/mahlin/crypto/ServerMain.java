@@ -79,7 +79,7 @@ public final class ServerMain {
                     }}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
                 },"SCM-stop-watcher");watcher.setDaemon(true);watcher.start();
             }
-            System.out.println("MAHLIN 3.1.0 | paper only | http://127.0.0.1:8787");
+            System.out.println("MAHLIN 3.2.0 | paper only | http://127.0.0.1:8787");
             System.out.println("Username: mahlin");
             if(!"1".equals(System.getenv("MAHLIN_SERVICE")))System.out.println("Password file: "+dir.resolve("dashboard-password.txt"));
         }catch(Exception ex){if(http!=null)http.stop(0);engine.close();httpWorkers.shutdownNow();store.close();throw ex;}
@@ -105,6 +105,7 @@ public final class ServerMain {
                 if("/api/markets".equals(path)){json(x,200,engine.desk.markets());return;}
                 if("/api/tabdeal".equals(path)){String raw=x.getRequestURI().getRawQuery();
                     json(x,200,engine.desk.tabdeal(raw==null?null:URLDecoder.decode(raw,StandardCharsets.UTF_8)));return;}
+                if("/api/shadow".equals(path)){json(x,200,engine.shadow.status(System.currentTimeMillis()));return;}
                 if("/api/state".equals(path)){json(x,200,status());return;}
                 if("/api/analysis".equals(path)){json(x,200,analysis(x.getRequestURI().getRawQuery()));return;}
             }
@@ -117,6 +118,7 @@ public final class ServerMain {
                 byte[] body=x.getRequestBody().readNBytes(8193);
                 if(body.length>8192){json(x,413,Map.of("error","Request too large"));return;}
                 JsonObject p=JsonParser.parseString(new String(body,StandardCharsets.UTF_8)).getAsJsonObject();
+                if("/api/shadow".equals(path)){engine.shadow.configure(p.get("market").getAsString(),p.get("enabled").getAsBoolean());json(x,200,Map.of("ok",true));return;}
                 if("/api/settings".equals(path)){engine.desk.settings(p);json(x,200,Map.of("ok",true));return;}
                 if("/api/preview".equals(path)||"/api/open".equals(path)){
                     json(x,200,engine.desk.manual(p,"/api/open".equals(path)));return;}
@@ -147,7 +149,7 @@ public final class ServerMain {
     }
     Map<String,Object> status(){
         ServerStore.State s=store.snapshot();PaperLedger.Account a=s.account;long now=System.currentTimeMillis();
-        Map<String,Object> m=new LinkedHashMap<>();m.put("version","3.1.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
+        Map<String,Object> m=new LinkedHashMap<>();m.put("version","3.2.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
         m.put("equity",a.equity());m.put("realized",a.realized());m.put("openRisk",a.openRisk());m.put("riskBlock",PaperLedger.autoBlock(a,now));
         m.put("engines",Map.of("SPOT",Map.of("phase",engine.spot.phase(s.spot.generation),"error",engine.spot.scanError()),
             "FUTURES",Map.of("phase",engine.futures.phase(s.futures.generation),"error",engine.futures.scanError())));
