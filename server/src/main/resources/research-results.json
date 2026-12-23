@@ -1,0 +1,332 @@
+{
+  "method": "Frozen: Binance train/validation; non-overlapping Toobit final. Six original plus six cross-symbol.",
+  "gridPerMarket": 972,
+  "cost": "0.15% base plus 0.05% stress per side; futures estimated 0.01%+0.01% per started 8h; 1x.",
+  "qualifiedForActive": false,
+  "selected": {
+    "SPOT": {
+      "candidate": {
+        "family": "PULLBACK",
+        "look": 0,
+        "volume": 0.85,
+        "stop": 2.4,
+        "target": 3.5,
+        "trail": true,
+        "probability": 0.45
+      },
+      "weights": [
+        -0.3632871558697353,
+        0.06977560827516326,
+        0.10629414894671005,
+        0.022124921129139358,
+        0.10121916358256383,
+        0.05273889110623115,
+        -0.02166469560829575,
+        0.2855752994803594,
+        -0.025232902359942806,
+        -0.11605517867888282
+      ],
+      "trainSamples": 11268,
+      "classPrior": 0.31931132410365637,
+      "train": {
+        "phase": "TRAIN",
+        "market": "SPOT",
+        "config": {
+          "family": "PULLBACK",
+          "look": 0,
+          "volume": 0.85,
+          "stop": 2.4,
+          "target": 3.5,
+          "trail": true,
+          "probability": 0.45
+        },
+        "trades": 35,
+        "wins": 22,
+        "signals": 64,
+        "rejected": 29,
+        "net": 5.988969884987768,
+        "stress": 5.249160773109652,
+        "grossWin": 9.5992259552835,
+        "grossLoss": 4.350065182173849,
+        "dd": 2.228982634265979,
+        "baselineHold": 24.7390703601,
+        "endingEquity": 105.24916077310965,
+        "start": 1785484800000,
+        "end": 1792274399999,
+        "regimes": {
+          "UP": 5.249160773109652
+        }
+      },
+      "validation": {
+        "phase": "VALIDATION",
+        "market": "SPOT",
+        "config": {
+          "family": "PULLBACK",
+          "look": 0,
+          "volume": 0.85,
+          "stop": 2.4,
+          "target": 3.5,
+          "trail": true,
+          "probability": 0.45
+        },
+        "trades": 0,
+        "wins": 0,
+        "signals": 0,
+        "rejected": 0,
+        "net": 0.0,
+        "stress": 0.0,
+        "grossWin": 0.0,
+        "grossLoss": 0.0,
+        "dd": 0.0,
+        "baselineHold": -26.030393506906837,
+        "endingEquity": 100.0,
+        "start": 1792275300000,
+        "end": 1794866399999,
+        "regimes": {}
+      },
+      "sameSymbols": {
+        "phase": "FINAL_SAME_SYMBOLS",
+        "market": "SPOT",
+        "config": {
+          "family": "PULLBACK",
+          "look": 0,
+          "volume": 0.85,
+          "stop": 2.4,
+          "target": 3.5,
+          "trail": true,
+          "probability": 0.45
+        },
+        "trades": 6,
+        "wins": 1,
+        "signals": 8,
+        "rejected": 2,
+        "net": -1.5148618106782976,
+        "stress": -1.662910679856194,
+        "grossWin": 0.17163870539975062,
+        "grossLoss": 1.8345493852559445,
+        "dd": 1.9913906911592818,
+        "baselineHold": -15.229747768631885,
+        "endingEquity": 98.33708932014379,
+        "start": 1795852800000,
+        "end": 1798017299999,
+        "regimes": {
+          "UP": -1.662910679856194
+        }
+      },
+      "newSymbols": {
+        "phase": "FINAL_NEW_SYMBOLS",
+        "market": "SPOT",
+        "config": {
+          "family": "PULLBACK",
+          "look": 0,
+          "volume": 0.85,
+          "stop": 2.4,
+          "target": 3.5,
+          "trail": true,
+          "probability": 0.45
+        },
+        "trades": 12,
+        "wins": 4,
+        "signals": 37,
+        "rejected": 25,
+        "net": -2.1554030482898145,
+        "stress": -2.428699574034632,
+        "grossWin": 0.9216848094372776,
+        "grossLoss": 3.35038438347191,
+        "dd": 2.99749989581089,
+        "baselineHold": -11.38846181339892,
+        "endingEquity": 97.57130042596536,
+        "start": 1795852800000,
+        "end": 1798017299999,
+        "regimes": {
+          "UP": -2.428699574034632
+        }
+      },
+      "qualification": false,
+      "calibrationValidation": {
+        "examples": 4272,
+        "brier": 0.19446694448422,
+        "baseline": 0.19627988725534334,
+        "actual": 0.261001872659176,
+        "average": 0.30412472714569677
+      },
+      "calibrationSame": {
+        "examples": 3564,
+        "brier": 0.22119085921419232,
+        "baseline": 0.21491549327689044,
+        "actual": 0.31257014590347926,
+        "average": 0.3594259487227409
+      },
+      "calibrationNew": {
+        "examples": 3564,
+        "brier": 0.23281648054844672,
+        "baseline": 0.21288756200981543,
+        "actual": 0.3069584736251403,
+        "average": 0.43665947681719497
+      }
+    },
+    "FUTURES": {
+      "candidate": {
+        "family": "SWEEP",
+        "look": 2,
+        "volume": 0.85,
+        "stop": 1.2,
+        "target": 2.5,
+        "trail": false,
+        "probability": 0.0
+      },
+      "weights": [
+        -0.1041534062110083,
+        0.05233247120359013,
+        0.06384038711764686,
+        0.03201172131345917,
+        0.053944555474198776,
+        0.04657588990204725,
+        -0.02879893917924788,
+        0.23213036415113936,
+        -0.01258078501705741,
+        -0.18671381683007815
+      ],
+      "trainSamples": 22536,
+      "classPrior": 0.3011182108626198,
+      "train": {
+        "phase": "TRAIN",
+        "market": "FUTURES",
+        "config": {
+          "family": "SWEEP",
+          "look": 2,
+          "volume": 0.85,
+          "stop": 1.2,
+          "target": 2.5,
+          "trail": false,
+          "probability": 0.0
+        },
+        "trades": 27,
+        "wins": 12,
+        "signals": 139,
+        "rejected": 112,
+        "net": 1.786075334457884,
+        "stress": 1.044949896802911,
+        "grossWin": 5.221907056548658,
+        "grossLoss": 4.176957159745746,
+        "dd": 2.39150791946103,
+        "baselineHold": 24.7236696553463,
+        "endingEquity": 101.04494989680286,
+        "start": 1785484800000,
+        "end": 1792274399999,
+        "regimes": {
+          "RANGE": 1.044949896802911
+        }
+      },
+      "validation": {
+        "phase": "VALIDATION",
+        "market": "FUTURES",
+        "config": {
+          "family": "SWEEP",
+          "look": 2,
+          "volume": 0.85,
+          "stop": 1.2,
+          "target": 2.5,
+          "trail": false,
+          "probability": 0.0
+        },
+        "trades": 5,
+        "wins": 4,
+        "signals": 26,
+        "rejected": 21,
+        "net": 1.050538013026984,
+        "stress": 0.9130648624533699,
+        "grossWin": 1.1908849240915615,
+        "grossLoss": 0.27782006163819156,
+        "dd": 0.7518071132057338,
+        "baselineHold": -26.037093782913544,
+        "endingEquity": 100.91306486245335,
+        "start": 1792275300000,
+        "end": 1794866399999,
+        "regimes": {
+          "RANGE": 0.9130648624533699
+        }
+      },
+      "sameSymbols": {
+        "phase": "FINAL_SAME_SYMBOLS",
+        "market": "FUTURES",
+        "config": {
+          "family": "SWEEP",
+          "look": 2,
+          "volume": 0.85,
+          "stop": 1.2,
+          "target": 2.5,
+          "trail": false,
+          "probability": 0.0
+        },
+        "trades": 16,
+        "wins": 2,
+        "signals": 42,
+        "rejected": 26,
+        "net": -3.11230589462155,
+        "stress": -3.544794286682001,
+        "grossWin": 0.6980463467837468,
+        "grossLoss": 4.242840633465748,
+        "dd": 3.5447942866820057,
+        "baselineHold": -15.224250620581984,
+        "endingEquity": 96.455205713318,
+        "start": 1795852800000,
+        "end": 1798017299999,
+        "regimes": {
+          "RANGE": -3.544794286682001
+        }
+      },
+      "newSymbols": {
+        "phase": "FINAL_NEW_SYMBOLS",
+        "market": "FUTURES",
+        "config": {
+          "family": "SWEEP",
+          "look": 2,
+          "volume": 0.85,
+          "stop": 1.2,
+          "target": 2.5,
+          "trail": false,
+          "probability": 0.0
+        },
+        "trades": 12,
+        "wins": 2,
+        "signals": 29,
+        "rejected": 17,
+        "net": -1.5751891340565043,
+        "stress": -1.9021858595294132,
+        "grossWin": 0.7731356302590873,
+        "grossLoss": 2.6753214897885007,
+        "dd": 2.3890737377071787,
+        "baselineHold": -11.417046904368803,
+        "endingEquity": 98.09781414047059,
+        "start": 1795852800000,
+        "end": 1798017299999,
+        "regimes": {
+          "RANGE": -1.9021858595294132
+        }
+      },
+      "qualification": false,
+      "calibrationValidation": {
+        "examples": 8544,
+        "brier": 0.21697702323178386,
+        "baseline": 0.2184183448421733,
+        "actual": 0.3211610486891386,
+        "average": 0.3076528799371234
+      },
+      "calibrationSame": {
+        "examples": 7128,
+        "brier": 0.23258457396867926,
+        "baseline": 0.23012380178805605,
+        "actual": 0.35058922558922556,
+        "average": 0.3428048689420873
+      },
+      "calibrationNew": {
+        "examples": 7128,
+        "brier": 0.25121615423342,
+        "baseline": 0.22404127793396875,
+        "actual": 0.33529741863075196,
+        "average": 0.4942325568494835
+      }
+    }
+  }
+}

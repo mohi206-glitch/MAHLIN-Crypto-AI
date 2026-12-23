@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 static class SetupHost {
     private const string ServiceName="MAHLINServer";
-    private const string Title="MAHLIN Crypto AI 3.2.0";
+    private const string Title="MAHLIN Crypto AI 3.3.0";
     private static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"MAHLIN","Server");
     private static readonly string ProgramDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"MAHLIN Server");
     [STAThread]

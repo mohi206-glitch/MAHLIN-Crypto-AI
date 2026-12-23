@@ -1,4 +1,4 @@
-name: MAHLIN 3.2.0 Windows and web
+name: MAHLIN 3.3.0 Windows and web
 on:
   push:
     branches: [online-2.8, main]
@@ -24,7 +24,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          jpackage --type app-image --name MAHLIN-Server --app-version 3.2.0 --input server/build/install/mahlin-server/lib --main-jar mahlin-server.jar --main-class com.mahlin.crypto.ServerMain --add-modules 'jdk.httpserver,jdk.crypto.ec' --win-console --dest dist
+          jpackage --type app-image --name MAHLIN-Server --app-version 3.3.0 --input server/build/install/mahlin-server/lib --main-jar mahlin-server.jar --main-class com.mahlin.crypto.ServerMain --add-modules 'jdk.httpserver,jdk.crypto.ec' --win-console --dest dist
           if ($LASTEXITCODE -ne 0) { throw "jpackage failed" }
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           $hostSource = Join-Path $PWD 'server\windows\service\ServiceHost.cs'
@@ -89,7 +89,7 @@ jobs:
             $auth='Basic '+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("mahlin:$password"))
             $headers=@{Authorization=$auth}
             $before=Invoke-RestMethod -Uri 'http://127.0.0.1:8787/api/state' -Headers $headers
-            if ($before.version -ne '3.2.0' -or !$before.paperOnly -or $before.state.account.cash -ne 200) {throw 'Wrong initial ledger'}
+            if ($before.version -ne '3.3.0' -or !$before.paperOnly -or $before.state.account.cash -ne 200) {throw 'Wrong initial ledger'}
             Restart-Service -Name MAHLINServer
             $restarted=$false
             for($i=0;$i -lt 25;$i++){
@@ -126,6 +126,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: MAHLIN-3.2.0-Setup
+          name: MAHLIN-3.3.0-Setup
           path: MAHLIN-Setup.exe
 

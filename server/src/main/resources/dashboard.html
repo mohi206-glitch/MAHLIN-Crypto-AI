@@ -62,7 +62,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </style>
 </head>
 <body><main>
-<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 3.2.0 PRO • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
+<header><div class="brand"><div class="logo">M</div><div><h1>MAHLIN Crypto AI</h1><div class="muted">سرور شخصی • 3.3.0 PRO • Toobit</div></div></div><div id="connection" class="badge">در حال اتصال…</div></header>
 <div class="notice">فقط معاملات مجازی؛ حساب این سرور مستقل از دفتر معاملات محلی گوشی است. هدف مدل تضمین سود نیست.</div>
 <div class="grid">
   <div class="panel"><div class="muted">موجودی آزاد (USDT)</div><div class="metric" id="cash">—</div></div>
@@ -77,6 +77,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <div class="emergency-strip"><div><strong id="emergencyStatus">توقف اضطراری</strong><p class="muted">قطع فوری ورود جدید؛ پایش و خروج پوزیشن‌ها ادامه دارد.</p></div><button class="stop" id="emergencyButton" disabled>توقف هر دو ربات</button></div>
 <nav id="nav" aria-label="بخش‌های پنل"></nav>
 <div id="feedback" role="status"></div>
+<section id="researchPanel" class="panel" hidden>
+  <h2>پژوهش ساختار بازار ۳.۳</h2>
+  <div class="status warning" id="researchStatus">در انتظار گزارش اعتبارسنجی…</div>
+  <p class="muted">راهبردها پژوهشی‌اند؛ نتیجه تحلیل جدید یا امتیاز مدل احتمال، مجوز ورود به حساب اصلی نیست.</p>
+  <div class="lab-controls"><label>بازار<select id="researchMarket"><option>SPOT</option><option>FUTURES</option></select></label><label>نماد<select id="researchSymbol"></select></label><button id="researchLive" class="primary" disabled>تحلیل ۴h / ۱h / ۱۵m</button></div>
+  <div class="lab-cards"><div class="lab-card"><span class="muted">راهبرد برگزیده مرحله اعتبارسنجی</span><strong id="researchFamily">—</strong></div><div class="lab-card"><span class="muted">آزمون نهایی پس از تنش هزینه (USDT)</span><strong id="researchNet">—</strong></div><div class="lab-card"><span class="muted">معاملات نهایی / حداقل ۳۰۰</span><strong id="researchTrades">—</strong></div></div>
+  <div class="tablewrap"><table><thead><tr><th>مرحله</th><th>معامله کامل</th><th>خالص مدل</th><th>خالص تنش</th><th>ضریب سود تنش</th><th>بیشینه افت %</th><th>بدون معامله</th></tr></thead><tbody id="researchRows"></tbody></table></div>
+  <div class="lab-detail" id="researchMetric">مدل احتمال: —</div>
+  <div class="lab-detail" id="researchLiveResult" role="status">برای دریافت تحلیل ساختاری بسته‌شده، نماد را انتخاب کنید.</div>
+</section>
 <section id="shadowPanel" class="panel" hidden>
   <h2 class="lab-title">آزمایشگاه راهبردها | Shadow Trading</h2>
   <p class="muted">کاملاً جدا از حساب اصلی دمو؛ هر راهبرد ۱۰۰ تتر فرضی دارد. نمادهای آزمایش BTC، ETH و SOL هستند. پس از راه‌اندازی مجدد، ورود سایه‌ای خاموش است؛ پایش پوزیشن‌های قبلی ادامه دارد.</p>
@@ -266,7 +276,7 @@ async function analyze(){
  for(const [label,key] of metrics){let div=document.createElement('div'),sp=document.createElement('span'),strong=document.createElement('strong');sp.className='muted';sp.textContent=label;strong.textContent=fmt(chartData[key]);div.append(sp,strong);$('indicators').append(div)}draw()
  }catch(e){$('chartStatus').textContent='داده معتبر در دسترس نیست: '+e.message}finally{$('analyze').disabled=false}
 }
-const tabs=['نمای کلی','بازار','منتخب‌ها','تحلیل','معامله دستی','ربات و اسکن','پوزیشن‌ها','گزارش','هشدارها','تبدیل','آزمایشگاه سایه'];
+const tabs=['نمای کلی','بازار','منتخب‌ها','تحلیل','معامله دستی','ربات و اسکن','پوزیشن‌ها','گزارش','هشدارها','تبدیل','آزمایشگاه سایه','پژوهش ۳.۳'];
 let page=0,prices=[],stamp=0,marketError='',watch=[],tabRows=[],preview=null,loading=false,settingsReady=false;
 const sections=[...document.querySelectorAll('#layout section')],aside=document.querySelector('aside'),right=$('manual').parentElement;
 function button(label,click){let b=document.createElement('button');b.textContent=label;b.onclick=click;return b}
@@ -274,12 +284,12 @@ tabs.forEach((t,i)=>$('nav').append(button(t,()=>go(i))));
 function go(i){
  page=i;$('feedback').textContent='';
  Array.from($('nav').children).forEach((b,k)=>b.className=i===k?'sel':'');
- for(const [id,visible] of Object.entries({markets:i===1||i===2,report:i===7,notifications:i===8,tabdeal:i===9,shadowPanel:i===10,layout:[0,3,4,5,6,7].includes(i)}))$(id).hidden=!visible;
+ for(const [id,visible] of Object.entries({markets:i===1||i===2,report:i===7,notifications:i===8,tabdeal:i===9,shadowPanel:i===10,researchPanel:i===11,layout:[0,3,4,5,6,7].includes(i)}))$(id).hidden=!visible;
  aside.hidden=![0,5].includes(i);$('layout').style.gridTemplateColumns=aside.hidden?'minmax(0,1fr)':'';
  sections.forEach((el,k)=>el.hidden=![[0,5],[0,5],[0,3],[4],[0,5],[0,6],[0,6,7]][k].includes(i));
  $('replay').hidden=i!==3;
  if(i===1||i===2){showPrices();fetchPrices()}
- if(i===9&&!tabRows.length)loadTab();if(i===10)fetchLab();
+ if(i===9&&!tabRows.length)loadTab();if(i===10)fetchLab();if(i===11)loadResearch();
  if(i===3&&!chartData)analyze();requestAnimationFrame(draw);
 }
 function detail(sym,mkt){
@@ -394,6 +404,40 @@ async function toggleLab(market){if(!labData||labBusy)return;const enabled=!labD
 $('labSpot').onclick=()=>toggleLab('SPOT');$('labFutures').onclick=()=>toggleLab('FUTURES');$('labRefresh').onclick=fetchLab;
 $('labMarket').onchange=()=>{labSelected='';if($('labMarket').value==='SPOT')$('labFrame').value='1h';renderLab()};$('labRegime').onchange=$('labFrame').onchange=()=>{labSelected='';renderLab()};
 setInterval(()=>{if(page===10)fetchLab()},5000);
+let researchData=null,researchBusy=false;
+const familyLabels={BREAKOUT:'شکست ساختار',PULLBACK:'پولبک روند',SWEEP:'شکست کاذب و بازگشت'};
+function renderResearch(){
+ if(!researchData||!researchData.available)return;
+ const m=researchData.report.selected[$('researchMarket').value],a=m.sameSymbols,b=m.newSymbols,c=m.candidate;
+ $('researchStatus').textContent='WAIT • '+(m.qualification?'معیار پژوهشی برقرار؛ ورود اصلی همچنان غیرفعال است':'معیار پذیرش آزمون نهایی برقرار نیست');
+ $('researchFamily').textContent=familyLabels[c.family]||c.family;
+ $('researchNet').textContent=fmt(a.stress+b.stress);$('researchNet').className=a.stress+b.stress<0?'bad':'good';
+ $('researchTrades').textContent=(a.trades+b.trades)+' / 300';
+ const body=$('researchRows');body.replaceChildren();
+ for(const [name,v] of [['آموزش Binance',m.train],['اعتبارسنجی Binance',m.validation],['نهایی Toobit / نمادهای قبلی',a],['نهایی Toobit / نمادهای دیگر',b]]){
+  const pf=v.grossLoss>0?fmt(v.grossWin/v.grossLoss):v.grossWin>0?'بدون زیان':'—';
+  row(body,[name,v.trades,fmt(v.net),fmt(v.stress),pf,fmt(v.dd),'0']);
+  body.lastChild.children[3].className=v.stress<0?'bad':v.stress>0?'good':'muted';
+ }
+ const k=m.calibrationNew; $('researchMetric').textContent='مدل احتمال: رگرسیون لجستیک • '+m.trainSamples+' نمونه آموزشی • خطای Brier خارج از نمونه '+fmt(k.brier)+' در برابر خطای نرخ پایه '+fmt(k.baseline)+' (کمتر بهتر)\n'+'پارامترها: حجم نسبی '+fmt(c.volume)+' • حد ضرر '+fmt(c.stop)+' ATR • هدف '+fmt(c.target)+' R • تریل '+(c.trail?'فعال':'خاموش')+' • فیلتر احتمال '+(c.probability?fmt(c.probability*100)+'٪':'خاموش')+' • مقایسه سود پس از کارمزد، لغزش و تنش فاندینگ تخمینی.';
+ $('researchLive').disabled=researchBusy;
+}
+async function loadResearch(){
+ try{researchData=await api('/api/research');if(!researchData.available)throw Error('گزارش موجود نیست');
+ const sel=$('researchSymbol');if(!sel.options.length)for(const symbol of researchData.symbols){const o=document.createElement('option');o.value=o.textContent=symbol;sel.append(o)}renderResearch();
+ }catch(e){$('researchStatus').textContent='خطای گزارش: '+e.message;$('researchLive').disabled=true}
+}
+$('researchMarket').onchange=()=>{renderResearch();$('researchLiveResult').textContent='برای بازار جدید تحلیل را بزنید.'};
+$('researchSymbol').onchange=()=>{$('researchLiveResult').textContent='برای نماد جدید تحلیل را بزنید.'};
+$('researchLive').onclick=async()=>{
+ if(researchBusy)return;researchBusy=true;$('researchLive').disabled=true;$('researchLiveResult').textContent='در حال دریافت کندل‌های سه بازه…';
+ const market=$('researchMarket').value,symbol=$('researchSymbol').value;
+ try{const r=await api('/api/research/live?market='+encodeURIComponent(market)+'&symbol='+encodeURIComponent(symbol)),f=r.feature;
+ if(market!==$('researchMarket').value||symbol!==$('researchSymbol').value)return;
+ const dir=d=>d===1?'صعودی':d===-1?'نزولی':'خنثی',hyp=d=>d===1?'LONG پژوهشی':d===-1?'SHORT پژوهشی':'WAIT';
+ $('researchLiveResult').textContent=r.symbol+' • '+date(r.time)+' • '+labRegimes[f.regime]+'\nروند ۴ ساعته: '+dir(f.higher)+' | ساختار ۱ ساعته: '+dir(f.hour)+' | حجم نسبی ۱۵ دقیقه: '+fmt(f.relVol)+' | گردش میانگین تتر '+fmt(f.turnover)+'\nحمایت: '+fmt(f.support)+' | مقاومت: '+fmt(f.resistance)+' | ATR: '+fmt(f.atr)+'\nبرآورد خام احتمال LONG '+fmt(r.longProbability*100)+'٪'+(r.shortProbability!=null?' | SHORT '+fmt(r.shortProbability*100)+'٪':'')+'\nنتیجه مدل: '+hyp(r.hypothetical)+' • تصمیم اجرایی: WAIT • '+r.reason;
+ }catch(e){$('researchLiveResult').textContent='WAIT • تحلیل معتبر در دسترس نیست: '+e.message}finally{researchBusy=false;renderResearch()}
+};
 go(0);
 
 $('analyze').onclick=analyze;window.addEventListener('resize',draw);async function pollState(){if(!busy)await refresh();setTimeout(pollState,last?.state.manualRemaining?2000:5000)}pollState();

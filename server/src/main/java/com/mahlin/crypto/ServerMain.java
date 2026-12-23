@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class ServerMain {
     private final long started=System.currentTimeMillis();
+    private final ServerResearchPanel research=new ServerResearchPanel();
     private final ServerStore store;
     private final ServerEngine engine;
     private final byte[] credentials;
@@ -106,6 +107,8 @@ public final class ServerMain {
                 if("/api/tabdeal".equals(path)){String raw=x.getRequestURI().getRawQuery();
                     json(x,200,engine.desk.tabdeal(raw==null?null:URLDecoder.decode(raw,StandardCharsets.UTF_8)));return;}
                 if("/api/shadow".equals(path)){json(x,200,engine.shadow.status(System.currentTimeMillis()));return;}
+                if("/api/research".equals(path)){json(x,200,research.evidence());return;}
+                if("/api/research/live".equals(path)){String raw=x.getRequestURI().getRawQuery();Map<String,String> q=new HashMap<>();if(raw!=null)for(String item:raw.split("&")){String[] a=item.split("=",2);if(a.length==2)q.put(a[0],URLDecoder.decode(a[1],StandardCharsets.UTF_8));}json(x,200,research.analyze(PaperMarket.symbol(q.getOrDefault("symbol","BTCUSDT")),ServerDesk.market(q.getOrDefault("market","SPOT")),System.currentTimeMillis()));return;}
                 if("/api/state".equals(path)){json(x,200,status());return;}
                 if("/api/analysis".equals(path)){json(x,200,analysis(x.getRequestURI().getRawQuery()));return;}
             }
@@ -149,7 +152,7 @@ public final class ServerMain {
     }
     Map<String,Object> status(){
         ServerStore.State s=store.snapshot();PaperLedger.Account a=s.account;long now=System.currentTimeMillis();
-        Map<String,Object> m=new LinkedHashMap<>();m.put("version","3.2.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
+        Map<String,Object> m=new LinkedHashMap<>();m.put("version","3.3.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
         m.put("equity",a.equity());m.put("realized",a.realized());m.put("openRisk",a.openRisk());m.put("riskBlock",PaperLedger.autoBlock(a,now));
         m.put("engines",Map.of("SPOT",Map.of("phase",engine.spot.phase(s.spot.generation),"error",engine.spot.scanError()),
             "FUTURES",Map.of("phase",engine.futures.phase(s.futures.generation),"error",engine.futures.scanError())));
