@@ -23,12 +23,16 @@ final class ServerStore implements AutoCloseable {
         long lastScan;
         int total, scanned, failures;
         ArrayList<PaperSignal.Plan> opportunities = new ArrayList<>();
-        int manualRemaining;
+        int manualRemaining,manualGoal;
+        ArrayList<String> manualSymbols=new ArrayList<>();
         int durationHours=-1;
         long scanStarted;
     }
     static final class State {
         PaperLedger.Account account = new PaperLedger.Account();
+        ArrayList<Event> events=new ArrayList<>();
+        void event(String action,String item){events.add(0,new Event(System.currentTimeMillis(),action,item));while(events.size()>100)events.remove(events.size()-1);}
+        record Event(long time,String action,String item){}
         int schema;
         ArrayList<double[]> curve=new ArrayList<>();
         String quoteStatus="در انتظار بررسی";
@@ -43,7 +47,7 @@ final class ServerStore implements AutoCloseable {
         int drop=5;
         Map<String,Long> alertTimes=new HashMap<>();
         ArrayList<ServerDesk.Notice> alerts=new ArrayList<>();
-        State(){account.riskRulesVersion=2;}
+        State(){account.riskRulesVersion=3;}
     }
     private final Path file;
     private final FileChannel channel;
@@ -62,7 +66,7 @@ final class ServerStore implements AutoCloseable {
                 if(Files.size(file)>8_000_000)throw new IOException("Ledger too large");
                 state=JSON.fromJson(Files.readString(file),State.class);
                 validate(state);
-                if(state.schema>3)throw new IOException("Newer ledger");
+                if(state.schema>4)throw new IOException("Newer ledger");
                 if(state.schema<3){
                     backup("before-v3-"+System.currentTimeMillis());
                     var old=state.account;
@@ -73,16 +77,27 @@ final class ServerStore implements AutoCloseable {
                     bot.scanStatus="ارتقا انجام شد • برای شروع دوباره تنظیمات را بررسی کنید";
                     state.schema=3;save(state);
                 }
-            }else{state=new State();state.schema=3;save(state);}
+                if(state.schema<4){
+                    backup("before-v31-"+System.currentTimeMillis());
+                    state.account.migrateWallets();
+                    for(var position:state.account.open){position.migrateTarget();position.quoteFailed=true;}
+                    long oldDay=state.account.lossDay;double oldLoss=state.account.dayLoss,oldStart=state.account.dayStart;
+                    state.account.lossDay=-1;PaperLedger.rollDay(state.account,System.currentTimeMillis());
+                    if(oldDay==state.account.lossDay){state.account.dayLoss=Math.max(oldLoss,state.account.dayLoss);state.account.dayStart=Math.min(oldStart,state.account.dayStart);}
+                    for(var b:List.of(state.spot,state.futures)){b.auto=false;b.manualRemaining=0;b.generation++;b.scanStatus="ارتقا ۳.۱؛ تنظیمات را بررسی و دوباره آغاز کنید";}
+                    state.account.riskRulesVersion=3;state.schema=4;validate(state);save(state);
+                }
+            }else{state=new State();state.schema=4;save(state);}
         }catch(Exception e){close();throw new IOException("Cannot read existing ledger; no reset performed", e);}
     }
     private static void validate(State s) throws IOException {
         if(s==null||s.spot==null||s.futures==null||!"SPOT".equals(s.spot.autoMarket)||!"FUTURES".equals(s.futures.autoMarket)||s.account==null||s.spot.opportunities==null||s.futures.opportunities==null||s.account.open==null||s.account.history==null||s.account.used==null||
             !Double.isFinite(s.account.cash)||s.account.cash<0||!Double.isFinite(s.account.starting)||s.account.starting<=0)
             throw new IOException("Invalid ledger");
+        if(s.schema>=4&&(!Double.isFinite(s.account.spotCash)||s.account.spotCash<-1e-8||s.account.spotCash>s.account.cash+1e-8))throw new IOException("Invalid wallet balance");
         for(PaperLedger.Position p:s.account.open)
             if(p==null||p.id==null||p.symbol==null||p.market==null||!Double.isFinite(p.qty)||p.qty<=0||!Double.isFinite(p.entry)||p.entry<=0||
-                !Double.isFinite(p.lastPrice)||p.lastPrice<=0||!Double.isFinite(p.margin)||p.margin<=0||!Double.isFinite(p.stop)||p.stop<=0)
+                !Double.isFinite(p.lastPrice)||p.lastPrice<=0||!Double.isFinite(p.margin)||p.margin<=0||!Double.isFinite(p.stop)||p.stop<=0||!Double.isFinite(p.target)||p.target<=0||!Double.isFinite(p.funding)||!Double.isFinite(p.openFee)||p.openFee<0||!Set.of("SPOT","FUTURES").contains(p.market)||!Set.of("LONG","SHORT").contains(p.side))
                 throw new IOException("Invalid position");
     }
     private static State copy(State s){return JSON.fromJson(JSON.toJson(s),State.class);}

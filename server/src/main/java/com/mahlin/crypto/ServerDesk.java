@@ -79,7 +79,7 @@ final class ServerDesk {
             long now=System.currentTimeMillis();
             String block=PaperLedger.autoBlock(s.account,now);
             if(!block.isEmpty())throw new IllegalArgumentException(block);
-            return PaperLedger.open(s.account,p,q,margin,risk,"MANUAL",managed,now);
+            var pos=PaperLedger.open(s.account,p,q,margin,risk,"MANUAL",managed,now);s.event("MANUAL",pos.id);return pos;
         });
     }
 }

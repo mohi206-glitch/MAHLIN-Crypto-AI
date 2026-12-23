@@ -23,12 +23,12 @@ public class ServerTest {
             e.spot.stop();e.futures.scan();
             assertFalse(store.snapshot().spot.auto);assertTrue(store.snapshot().futures.auto);
             e.configure("SPOT",1,10,0,false,false,2,false);e.spot.scan();
-            assertEquals(12,store.snapshot().spot.manualRemaining);assertEquals(6,store.snapshot().futures.scanned);
+            assertEquals(0,store.snapshot().spot.manualRemaining);assertEquals(6,store.snapshot().futures.scanned);
         }
         try(ServerStore store=new ServerStore(dir);ServerEngine e=new ServerEngine(store,fake())){
             assertTrue(store.snapshot().futures.auto);
             e.futures.stop();
-            assertEquals(12,store.snapshot().spot.manualRemaining);
+            assertEquals(0,store.snapshot().spot.manualRemaining);
             assertEquals(5,store.snapshot().account.open.size());
         }
     }
@@ -56,7 +56,7 @@ public class ServerTest {
             assertEquals(174,store.snapshot().account.cash,0);
             assertFalse(store.snapshot().spot.auto);assertEquals(0,store.snapshot().spot.manualRemaining);
             try(var files=Files.list(dir.resolve("backups"))){
-                assertEquals(old,Files.readString(files.filter(p->p.getFileName().toString().startsWith("before-v3")).findFirst().get()));
+                assertEquals(old,Files.readString(files.filter(p->p.getFileName().toString().startsWith("before-v3-")).findFirst().get()));
             }
         }
         assertEquals("BTC-SWAP-USDT",SpotScan.instrument("BTCUSDT","FUTURES"));
@@ -65,10 +65,10 @@ public class ServerTest {
     @Test public void repeatedScanPreservesProgress() throws Exception{
         try(ServerStore store=new ServerStore(Files.createTempDirectory("scan"));ServerEngine engine=new ServerEngine(store,fake())){
             engine.configure("SPOT",1,10,.5,false,false,2,false);engine.spot.scan();
-            try{engine.configure("SPOT",1,10,.5,false,false,2,false);fail();}catch(IllegalArgumentException ok){}
+            // The 3-symbol test catalog completes in one group.
             assertEquals(3,store.snapshot().spot.scanned);
             for(int i=0;i<4;i++)engine.spot.scan();
-            assertEquals(15,store.snapshot().spot.scanned);assertEquals(0,store.snapshot().spot.manualRemaining);
+            assertEquals(3,store.snapshot().spot.scanned);assertEquals(0,store.snapshot().spot.manualRemaining);
             assertTrue(store.snapshot().account.open.isEmpty());
             assertEquals(2,store.snapshot().spot.durationHours);
         }

@@ -46,6 +46,11 @@ const fs=require('node:fs');
  if(await page.inputValue('#leverage')!=='3')throw Error('Futures settings lost');
  await send('stop','stop');
  await page.locator('#start:enabled').waitFor();
+ await send('emergencyButton','emergency');
+ await page.locator('#emergencyStatus').filter({hasText:'فعال است'}).waitFor();
+ if(await page.isEnabled('#start'))throw Error('Emergency did not block start');
+ await send('emergencyButton','resume');
+ await page.locator('#start:enabled').waitFor();
  console.log('Dual robots independent start and stop OK',width);
  await tabs.nth(6).click();
  const values=await page.evaluate(()=>{

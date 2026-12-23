@@ -12,6 +12,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class ServerMain {
+    private final long started=System.currentTimeMillis();
     private final ServerStore store;
     private final ServerEngine engine;
     private final byte[] credentials;
@@ -78,7 +79,7 @@ public final class ServerMain {
                     }}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
                 },"SCM-stop-watcher");watcher.setDaemon(true);watcher.start();
             }
-            System.out.println("MAHLIN 3.0.0 | paper only | http://127.0.0.1:8787");
+            System.out.println("MAHLIN 3.1.0 | paper only | http://127.0.0.1:8787");
             System.out.println("Username: mahlin");
             if(!"1".equals(System.getenv("MAHLIN_SERVICE")))System.out.println("Password file: "+dir.resolve("dashboard-password.txt"));
         }catch(Exception ex){if(http!=null)http.stop(0);engine.close();httpWorkers.shutdownNow();store.close();throw ex;}
@@ -119,10 +120,14 @@ public final class ServerMain {
                 if("/api/settings".equals(path)){engine.desk.settings(p);json(x,200,Map.of("ok",true));return;}
                 if("/api/preview".equals(path)||"/api/open".equals(path)){
                     json(x,200,engine.desk.manual(p,"/api/open".equals(path)));return;}
+                if("/api/emergency".equals(path)||"/api/resume".equals(path)){
+                    if(!p.has("confirmed")||!p.get("confirmed").getAsBoolean())throw new IllegalArgumentException("تأیید لازم است");
+                    engine.emergency("/api/emergency".equals(path));json(x,200,Map.of("ok",true));return;
+                }
                 if("/api/start".equals(path)||"/api/scan".equals(path)){
                     engine.configure(p.get("market").getAsString(),p.get("leverage").getAsBigDecimal().intValueExact(),
                         p.get("margin").getAsDouble(),p.get("risk").getAsDouble(),p.get("confirm").getAsBoolean(),p.get("managed").getAsBoolean(),
-                        p.get("hours").getAsBigDecimal().intValueExact(),"/api/start".equals(path));
+                        p.get("hours").getAsBigDecimal().intValueExact(),"/api/start".equals(path),p.has("all")&&p.get("all").getAsBoolean());
                     json(x,200,Map.of("ok",true));return;
                 }
                 if("/api/stop".equals(path)){engine.runner(p.get("market").getAsString()).stop();json(x,200,Map.of("ok",true));return;}
@@ -142,13 +147,16 @@ public final class ServerMain {
     }
     Map<String,Object> status(){
         ServerStore.State s=store.snapshot();PaperLedger.Account a=s.account;long now=System.currentTimeMillis();
-        Map<String,Object> m=new LinkedHashMap<>();m.put("version","3.0.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
+        Map<String,Object> m=new LinkedHashMap<>();m.put("version","3.1.0");m.put("paperOnly",true);m.put("now",now);m.put("state",s);
         m.put("equity",a.equity());m.put("realized",a.realized());m.put("openRisk",a.openRisk());m.put("riskBlock",PaperLedger.autoBlock(a,now));
         m.put("engines",Map.of("SPOT",Map.of("phase",engine.spot.phase(s.spot.generation),"error",engine.spot.scanError()),
             "FUTURES",Map.of("phase",engine.futures.phase(s.futures.generation),"error",engine.futures.scanError())));
-        m.put("quoteError",engine.quoteError());
+        m.put("quoteError",engine.quoteError());m.put("uptimeSeconds",Math.max(0,(now-started)/1000));
+        Map<String,Object> wallets=new LinkedHashMap<>();
+        for(String market:List.of("SPOT","FUTURES"))wallets.put(market,Map.of("cash",a.free(market),"equity",a.walletEquity(market),"openRisk",a.walletRisk(market),"dayLoss",a.walletDayLoss(market),"dailyLimit",a.walletLimit(market),"lossStreak",a.streak(market),"block",PaperLedger.marketBlock(a,market,now)));
+        m.put("wallets",wallets);m.put("emergency",a.emergency);
         List<Map<String,Object>> positions=new ArrayList<>();
-        for(PaperLedger.Position p:a.open)positions.add(Map.of("id",p.id,"breakEven",p.breakEven(),"liquidation",p.liquidationReference(),"net",p.netAt(p.lastPrice),"stale",now-p.lastTime>120000||p.lastTime>now+60000));
+        for(PaperLedger.Position p:a.open)positions.add(Map.of("id",p.id,"breakEven",p.breakEven(),"liquidation",p.liquidationReference(),"net",p.netAt(p.lastPrice),"stale",p.quoteFailed||now-p.lastTime>120000||p.lastTime>now+2000,"gapRisk",p.gapRisk(),"fundingEstimated",p.fundingEstimated));
         m.put("report",PaperReport.analyze(a,now));m.put("positions",positions);return m;
     }
     private Map<String,Object> analysis(String raw) throws Exception {

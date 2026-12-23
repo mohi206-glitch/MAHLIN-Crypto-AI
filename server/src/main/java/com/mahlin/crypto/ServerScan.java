@@ -62,8 +62,8 @@ final class SpotScan {
         Indicators.Result h=Market.technical(key,"1h");
         PaperSignal.Plan p=PaperSignal.evaluate(s,market,"1h",h);
         p.redWeek=w.close<w.open;
-        p.rank=p.score*10+(p.redWeek?8:0);
-        p.confirmation=(p.redWeek?"هفته بسته قرمز":"هفته بسته غیرقرمز")+String.format(Locale.US," • 1h %+.2f%%",h.change);
+        p.rank=Math.min(100,p.rank+(p.redWeek?3:0));
+        p.confirmation=p.regime+" • "+(p.redWeek?"هفته بسته قرمز":"هفته بسته غیرقرمز")+String.format(Locale.US," • 1h %+.2f%%",h.change);
         Market.Snapshot snapshot=PaperSignal.SPOT.equals(market)?last:null;
         Market.Quote ticker=snapshot==null?null:snapshot.byBase.get(PaperMarket.base(s));
         if(ticker!=null)p.confirmation+=String.format(Locale.US," • 24h %+.2f%%",ticker.change);
@@ -93,7 +93,7 @@ final class SpotScan {
         if(PaperSignal.FUTURES.equals(market)&&p.leverage>PaperMarket.leverageLimit(s)){
             p.side="WAIT";p.reason="اهرم خارج از محدوده قرارداد";return p;
         }
-        p.rank+=30+(p.aligned?10:0)+(h.volumeRatio>1.5?6:0);
+        p.rank=Math.min(100,p.rank+(p.aligned?8:0)+(h.volumeRatio>1.5?4:0));
         return p;
     }
 }
