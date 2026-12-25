@@ -22,7 +22,7 @@ import static org.junit.Assert.*;
 @Config(sdk=34,qualifiers="w360dp-h720dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MobileLayoutTest {
-    public static class TestActivity extends MainActivity {
+    public static class TestActivity extends EntryLockTest.TestHost {
         @Override void paintStream(){}
         @Override List<String> scanSymbols(){return java.util.Collections.singletonList("BTCUSDT");}
         @Override PaperSignal.Plan analyzeSymbol(String s,String market,int leverage){
@@ -52,6 +52,18 @@ public class MobileLayoutTest {
         v.draw(new Canvas(bm));try(FileOutputStream file=new FileOutputStream(new File(dir,name+".png"))){assertTrue(bm.compress(Bitmap.CompressFormat.PNG,100,file));}
         bm.recycle();
     }
+    @Test public void pinSetupOnSmallPhone() throws Exception {
+        try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=controller.get();
+            View content=a.findViewById(android.R.id.content);
+            content.measure(View.MeasureSpec.makeMeasureSpec(a.dp(320),View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(a.dp(600),View.MeasureSpec.EXACTLY));
+            content.layout(0,0,a.dp(320),a.dp(600));
+            assertNull(a.root);
+            assertTrue(EntryLockTest.find(content,"0").getHeight()>=a.dp(48));
+            screenshot(content,"pin-setup-320");
+        }
+    }
     @Test public void launcherIconIsAdaptiveAndHasStablePackage() throws Exception {
         android.content.Context context=org.robolectric.RuntimeEnvironment.getApplication();
         assertEquals("com.mahlin.crypto.release",context.getPackageName());
@@ -70,7 +82,7 @@ public class MobileLayoutTest {
     }
     @Test public void narrowMenuLabelsDoNotClip() throws Exception {
         try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
-            TestActivity a=c.get();
+            TestActivity a=c.get();EntryLockTest.setupPin(a);
             Configuration cfg=new Configuration(a.getResources().getConfiguration());cfg.fontScale=1.35f;a.getResources().updateConfiguration(cfg,a.getResources().getDisplayMetrics());
             a.render();layout(a,320,640);assertEquals(5,a.nav.getChildCount());assertTrue(a.nav.getBottom()<=a.root.getHeight());
             for(int i=0;i<5;i++){LinearLayout tile=(LinearLayout)a.nav.getChildAt(i);TextView label=(TextView)tile.getChildAt(1);
@@ -81,7 +93,7 @@ public class MobileLayoutTest {
     }
     @Test public void rendersChartAndFullScreenWithRealViewGeometry() throws Exception {
         try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
-            TestActivity a=c.get();a.page="detail";a.selected="TEST";a.selectedSymbol="TESTUSDT";a.detail=sample();a.chartSub="RSI";a.boll=true;a.render();layout(a,360,720);
+            TestActivity a=c.get();EntryLockTest.setupPin(a);a.page="detail";a.selected="TEST";a.selectedSymbol="TESTUSDT";a.detail=sample();a.chartSub="RSI";a.boll=true;a.render();layout(a,360,720);
             assertNotNull(a.chartView);assertTrue(a.chartView.getWidth()>=a.dp(300));assertTrue(a.chartView.getHeight()>=a.dp(300));screenshot(a.root,"chart-360");
             a.chartFull=true;a.render();layout(a,360,720);assertEquals(View.GONE,a.nav.getVisibility());assertTrue(a.chartView.getWidth()>=a.dp(340));
             int[] loc=new int[2];int[] rootLoc=new int[2];a.chartView.getLocationOnScreen(loc);a.root.getLocationOnScreen(rootLoc);
@@ -93,7 +105,7 @@ public class MobileLayoutTest {
     }
     @Test public void demoLayoutAndLedgerSurviveReload() throws Exception {
         try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
-            TestActivity a=c.get();a.page="demo";a.demoTab="opportunities";
+            TestActivity a=c.get();EntryLockTest.setupPin(a);a.page="demo";a.demoTab="opportunities";
             long now=System.currentTimeMillis();Indicators.Result r=PaperTradingTest.indicators(true);r.time=now-1000;
             PaperSignal.Plan p=PaperSignal.evaluate("BTCUSDT",PaperSignal.SPOT,"1h",r);
             PaperMarket.Price q=new PaperMarket.Price(p.symbol,p.market,100,now);
@@ -137,7 +149,7 @@ public class MobileLayoutTest {
 
     @Test public void refreshWhileMarketVisibleAndRenderNewPrices() throws Exception {
         try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
-            TestActivity a=c.get();a.go("market");a.auto=true;int before=a.calls;
+            TestActivity a=c.get();EntryLockTest.setupPin(a);a.go("market");a.auto=true;int before=a.calls;
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(15,java.util.concurrent.TimeUnit.SECONDS);
             assertEquals(before+1,a.calls);
             a.auto=false;
@@ -158,7 +170,7 @@ public class MobileLayoutTest {
 
     @Test public void manualCheckWithoutRobotOrPosition() throws Exception {
         try(org.robolectric.android.controller.ActivityController<TestActivity> c=Robolectric.buildActivity(TestActivity.class).setup()){
-            TestActivity a=c.get();a.demoTab="robot";a.demoMarket=PaperSignal.SPOT;a.page="demo";a.render();
+            TestActivity a=c.get();EntryLockTest.setupPin(a);a.demoTab="robot";a.demoMarket=PaperSignal.SPOT;a.page="demo";a.render();
             ArrayList<View> found=new ArrayList<>();
             a.body.findViewsWithText(found,"بررسی اکنون",View.FIND_VIEWS_WITH_TEXT);
             assertEquals(1,found.size());assertTrue(found.get(0).performClick());

@@ -14,7 +14,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.math.BigDecimal;
 
-public class MainActivity extends Activity {
+public class MainActivity extends androidx.fragment.app.FragmentActivity {
     int BG=0xfff3f7f6,PANEL=0xffffffff,GOLD=0xff087e76,INK=0xff172c33,
         MUTED=0xff63777d,GREEN=0xff087f5b,RED=0xffc33e51,LINE=0xffe2eae9,SOFT=0xffe2f1ef,ACTIVE=0xff087e76;
     boolean dark=false,boll=false,emaOverlay=true,levelOverlay=true,planOverlay=true,chartFull=false,detailFuture=false;String chartSub="Volume",detailTab="chart";
@@ -128,7 +128,45 @@ public class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle b){
         palette();setTheme(dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
-        super.onCreate(b);lev=WatchSettings.prefs(this).getInt("lev27",1);demoRisk=WatchSettings.prefs(this).getFloat("demoRisk",.5f);demoManaged=WatchSettings.prefs(this).getBoolean("demoManaged",false);robotManaged=WatchSettings.prefs(this).getBoolean("robotManaged",false);robotConfirm=WatchSettings.prefs(this).getBoolean("robotConfirm",false);if(b!=null){
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        super.onCreate(b);
+        restored = b;
+        lock = new EntryLock(this, new PinStore(this, pinKeys()));
+        lock.show(false);
+    }
+
+    private Bundle restored;
+    EntryLock lock;
+    private AlertDialog dialog;
+    private boolean active;
+    PinStore.Keys pinKeys() { return PinStore::deviceKey; }
+
+    @Override protected void onResume() {
+        super.onResume();
+        active = true;
+        lock.resume();
+    }
+
+    @Override protected void onPause() {
+        active = false;
+        foreground = false;
+        if (dialog != null) { dialog.dismiss(); dialog = null; }
+        lock.show(false);
+        super.onPause();
+    }
+
+    void openMarket() {
+        if (!active || isFinishing() || isDestroyed()) return;
+        lock.clear();
+        if (root == null) {
+            initializeMarket(restored);
+            restored = null;
+        } else setContentView(root);
+        startMarket();
+    }
+
+    private void initializeMarket(Bundle b) {
+        lev=WatchSettings.prefs(this).getInt("lev27",1);demoRisk=WatchSettings.prefs(this).getFloat("demoRisk",.5f);demoManaged=WatchSettings.prefs(this).getBoolean("demoManaged",false);robotManaged=WatchSettings.prefs(this).getBoolean("robotManaged",false);robotConfirm=WatchSettings.prefs(this).getBoolean("robotConfirm",false);if(b!=null){
             page=b.getString("page","watch");selected=b.getString("selected","BTC");selectedSymbol=b.getString("symbol","BTCUSDT");frame=b.getString("frame","1h");detailBack=b.getString("back","watch");
             detailTab=b.getString("detailTab","chart");detailFuture=b.getBoolean("detailFuture");demoMarket=b.getString("demoMarket",PaperSignal.SPOT);demoTab=b.getString("demoTab","opportunities");demoSymbol=b.getString("demoSymbol","BTC");demoMargin=b.getDouble("demoMargin",10);robotHours=b.getInt("robotHours",8);demoRisk=b.getDouble("demoRisk",demoRisk);demoManaged=b.getBoolean("demoManaged",demoManaged);robotManaged=b.getBoolean("robotManaged",robotManaged);robotConfirm=b.getBoolean("robotConfirm",robotConfirm);chartFull=b.getBoolean("chartFull");chartSub=b.getString("chartSub","Volume");boll=b.getBoolean("boll");emaOverlay=b.getBoolean("ema",true);levelOverlay=b.getBoolean("levels",true);
             query=b.getString("query","");sort=b.getString("sort","volume");tabQuery=b.getString("tabQuery","");tabQuoteMode=b.getInt("tabQuoteMode");
@@ -149,13 +187,15 @@ public class MainActivity extends Activity {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
         render();root.requestFocus();if(page.equals("detail"))loadDetail();else if(page.equals("tab"))refreshTab();else if(page.equals("watch")||page.equals("market"))refreshToobit();handler.postDelayed(demoTick,3000);handler.postDelayed(chartClock,1000);
     }
-    @Override protected void onStart(){super.onStart();foreground=true;handler.removeCallbacks(tick);handler.postDelayed(tick,REFRESH_MS);updateStatus();if(page.equals("alerts")||page.equals("demo"))render();
+    private void startMarket(){foreground=true;handler.removeCallbacks(tick);handler.postDelayed(tick,REFRESH_MS);updateStatus();if(page.equals("alerts")||page.equals("demo"))render();
         try{PaperLedger.Account a=PaperStore.load(this);if(a.auto||!a.open.isEmpty())PaperJob.schedule(this);if(a.auto&&System.currentTimeMillis()<a.autoUntil&&!PaperRunner.running)PaperRunner.start(this);}catch(Exception ignored){}
         if(needsPrices()&&auto&&!toobitLoading&&("watch".equals(page)||"market".equals(page)))refreshToobit();
     }
-    @Override public void onBackPressed(){if(page.equals("detail")&&chartFull){chartFull=false;render();return;}if(page.equals("detail"))go(detailBack);else if(!page.equals("watch"))go("watch");else super.onBackPressed();}
+    @Override public void onBackPressed(){if(lock.visible()){finish();return;}if(page.equals("detail")&&chartFull){chartFull=false;render();return;}if(page.equals("detail"))go(detailBack);else if(!page.equals("watch"))go("watch");else super.onBackPressed();}
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putString("page",page);b.putString("selected",selected);b.putString("symbol",selectedSymbol);b.putString("frame",frame);b.putString("back",detailBack);b.putString("detailTab",detailTab);b.putBoolean("detailFuture",detailFuture);b.putString("demoMarket",demoMarket);b.putString("demoTab",demoTab);b.putString("demoSymbol",demoSymbol);b.putDouble("demoMargin",demoMargin);b.putInt("robotHours",robotHours);b.putDouble("demoRisk",demoRisk);b.putBoolean("demoManaged",demoManaged);b.putBoolean("robotManaged",robotManaged);b.putBoolean("robotConfirm",robotConfirm);b.putBoolean("chartFull",chartFull);b.putString("chartSub",chartSub);b.putBoolean("boll",boll);b.putBoolean("ema",emaOverlay);b.putBoolean("levels",levelOverlay);b.putString("query",query);b.putString("sort",sort);b.putString("tabQuery",tabQuery);b.putInt("tabQuoteMode",tabQuoteMode);b.putInt("visible",chartState.visible);b.putInt("end",chartState.end);b.putInt("chosen",chartState.chosen);
+        if(root==null && restored!=null)b.putAll(restored);
+        super.onSaveInstanceState(b);if(root==null)return;
+        b.putString("page",page);b.putString("selected",selected);b.putString("symbol",selectedSymbol);b.putString("frame",frame);b.putString("back",detailBack);b.putString("detailTab",detailTab);b.putBoolean("detailFuture",detailFuture);b.putString("demoMarket",demoMarket);b.putString("demoTab",demoTab);b.putString("demoSymbol",demoSymbol);b.putDouble("demoMargin",demoMargin);b.putInt("robotHours",robotHours);b.putDouble("demoRisk",demoRisk);b.putBoolean("demoManaged",demoManaged);b.putBoolean("robotManaged",robotManaged);b.putBoolean("robotConfirm",robotConfirm);b.putBoolean("chartFull",chartFull);b.putString("chartSub",chartSub);b.putBoolean("boll",boll);b.putBoolean("ema",emaOverlay);b.putBoolean("levels",levelOverlay);b.putString("query",query);b.putString("sort",sort);b.putString("tabQuery",tabQuery);b.putInt("tabQuoteMode",tabQuoteMode);b.putInt("visible",chartState.visible);b.putInt("end",chartState.end);b.putInt("chosen",chartState.chosen);
     }
     @Override protected void onStop(){foreground=false;stream.stop();handler.removeCallbacks(tick);super.onStop();}
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);prices.shutdownNow();exec.shutdownNow();super.onDestroy();}
@@ -776,7 +816,7 @@ public class MainActivity extends Activity {
         if(!enable){try{PaperStore.transact(this,a->{a.auto=false;return null;});PaperRunner.stop(this);PaperJob.cancelIfIdle(this);render();}catch(Exception e){demoToast("ذخیره تنظیمات ناموفق");}return;}
         if(!Double.isFinite(demoMargin)||demoMargin<10||demoMargin>1000){demoToast("ابتدا مارجین معتبر وارد کن");render();return;}
         final String market=demoMarket;final double margin=demoMargin,risk=demoRisk;final int hours=robotHours;final boolean managed=robotManaged,confirm=robotConfirm;
-        new AlertDialog.Builder(this).setTitle("فعال‌سازی ربات دمو • "+durationLabel(hours))
+        dialog = new AlertDialog.Builder(this).setTitle("فعال‌سازی ربات دمو • "+durationLabel(hours))
             .setMessage(demoLabel(market)+"\nسقف مارجین هر پوزیشن: "+n(margin)+" USDT مجازی • "+riskLabel(risk)+"\nحداکثر ۳ پوزیشن؛ سقف ریسک کل ۳٪ و بودجه زیان روزانه ۲٪.\nفیلتر ۴ساعته: "+(confirm?"فعال":"خاموش")+" | مدیریت پله‌ای: "+(managed?"فعال":"خاموش")+"\nهیچ معامله واقعی انجام نمی‌شود. ربات بدون لمس گوشی، با اعلان پایدار و پایش دوره‌ای فعال می‌ماند. محدودیت باتری، قطع اینترنت یا توقف اجباری ممکن است مانع پایش شوند.")
             .setNegativeButton("انصراف",(d,w)->render())
             .setPositiveButton("فعال کن",(d,w)->{
@@ -843,7 +883,7 @@ public class MainActivity extends Activity {
         url.setSingleLine(true);url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         url.setHint("https://pc.tailnet-name.ts.net");
         url.setText(WatchSettings.prefs(this).getString("onlineDashboard",""));
-        new AlertDialog.Builder(this).setTitle("اتصال به سرور شخصی")
+        dialog = new AlertDialog.Builder(this).setTitle("اتصال به سرور شخصی")
             .setMessage("پنل وب فقط از طریق HTTPS در شبکه Tailscale. دفتر معاملات سرور مستقل از حساب محلی گوشی است. ابتدا ورود خودکار محلی را متوقف کنید.")
             .setView(url).setNegativeButton("انصراف",null)
             .setPositiveButton("اتصال",(d,i)->{
@@ -872,7 +912,7 @@ public class MainActivity extends Activity {
         put(wallet,text("موجودی آزاد مجازی",13,MUTED));
         TextView amount=text(n(a.cash)+" USDT",23,INK);amount.setTypeface(null,Typeface.BOLD);put(wallet,amount);
         put(wallet,text("هدف هر پوزیشن • ۱ تتر خالص پس از هزینه‌ها",13,GOLD));
-        if(a.starting!=200&&a.open.isEmpty()&&!a.auto)put(wallet,btn("شروع با ۲۰۰ تتر و حفظ تاریخچه",()->new AlertDialog.Builder(this)
+        if(a.starting!=200&&a.open.isEmpty()&&!a.auto)put(wallet,btn("شروع با ۲۰۰ تتر و حفظ تاریخچه",()->dialog = new AlertDialog.Builder(this)
             .setMessage("موجودی دوره جدید به ۲۰۰ تتر تغییر کند؟ تاریخچه قبلی باقی می‌ماند.")
             .setPositiveButton("شروع دوره",(dlg,id)->{
                 try{PaperStore.transact(this,x->{if(x.auto||!x.open.isEmpty())throw new IllegalStateException();x.cash=x.starting=x.dayStart=200;x.dayLoss=0;x.lossDay=System.currentTimeMillis()/PaperLedger.DAY;return null;});render();}
@@ -1005,6 +1045,9 @@ public class MainActivity extends Activity {
     }
     void showAlerts(){
         heading("پایش ریسک و تنظیمات");LinearLayout c=card(body);
+        put(c,btn("تغییر رمز ورود",()->{foreground=false;lock.show(true);}));
+        if(lock.canUseBiometrics() || lock.store.biometric())
+            put(c,btn(lock.store.biometric()?"غیرفعال کردن ورود بیومتریک":"فعال کردن اثر انگشت یا بیومتریک قوی",lock::toggleBiometric));
         Switch theme=new Switch(this);theme.setText("حالت تیره");theme.setTextColor(INK);theme.setChecked(dark);put(c,theme);theme.setOnCheckedChangeListener((b,x)->{WatchSettings.prefs(this).edit().putBoolean("dark",x).apply();recreate();});
         Switch sw=new Switch(this);sw.setText("قیمت زنده و به‌روزرسانی خودکار بازار");sw.setTextColor(INK);sw.setChecked(auto);put(c,sw);sw.setOnCheckedChangeListener((b,x)->{auto=x;WatchSettings.prefs(this).edit().putBoolean("auto",x).apply();});
         Switch alerts=new Switch(this);alerts.setText("هشدار پس‌زمینه ارزهای منتخب ("+WatchSettings.watch(this).size()+")");alerts.setTextColor(INK);alerts.setChecked(WatchSettings.prefs(this).getBoolean("risk",false));put(c,alerts);

@@ -1,7 +1,7 @@
 name: Build MAHLIN APK
 on:
   push:
-    branches: [main, online-2.8]
+    branches: [android/2.8.1-entry-lock]
   workflow_dispatch:
 permissions:
   contents: read
